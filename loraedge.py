@@ -119,7 +119,10 @@ def extract(document):
                     issues.append(f"Side {page.page_number}: kontroller OCR mot originalen")
                 except (OSError, subprocess.SubprocessError):
                     issues.append(f"Side {page.page_number}: lokal OCR mislyktes")
-            pages.append({"page": page.page_number, "text": text, "tables": tables, "ocr": ocr_text})
+            source_page = {"page": page.page_number, "text": text, "tables": tables, "ocr": ocr_text}
+            if lab_reports.DEMO_REFERENCE.search(text):
+                source_page["positioned_sections"] = lab_reports.read_positioned_sections(page)
+            pages.append(source_page)
             for table in result_tables:
                 for row in table[1:]:
                     analyte = " ".join((row[1] or "").split())

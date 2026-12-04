@@ -92,6 +92,14 @@ Ny tilstandsmappe gir en ny database og egen historikk.
 
 ## Rapportoppsett
 
+Laboratorierapporter med syntetiske rapport-ID-er som `DEMO0002` kan
+ha prøveopplysninger i spalter i stedet for en innrammet prøvetabell.
+Uttrekket bruker kolonneposisjonene og den eksplisitte prøveoverskriften
+til å koble prøvedato og materiale med analysetabellen i samme avsnitt.
+Dette oppsettet krever ikke metodekoden for rapportene om radioaktivitet
+i fôr og næringsmidler.
+
+
 `ME05_195` er metodekoden som står i to av prøvesvarene om radioaktivitet i
 fôr og næringsmidler. Programmet bruker koden til å kjenne igjen
 rapportoppsettet og velge riktig faginstruks.

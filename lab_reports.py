@@ -153,13 +153,108 @@ def series(pages, report_id, normalize):
     return [s[0] for s in samples], results, sources, issues
 
 
+DEMO_REFERENCE = re.compile(r"\bPrøve\s*(?:nr\.?|ID)\s*:?\s*(DEMO[0-9]+)\b", re.I)
+DEMO_HEADING = re.compile(r"^(DEMO[0-9]+)[−–-]([0-9]+)(?:\s+Prøvested:.*)?$", re.I)
+DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+
+def read_positioned_sections(page):
+    """Les avgrensede prøveavsnitt når prøveopplysningene er satt i spalter."""
+    lines = page.extract_text_lines(x_tolerance=1, return_chars=False)
+    sections = []
+    tables = page.find_tables()
+    words = page.extract_words()
+    headings = [(line, match) for line in lines if (match := DEMO_HEADING.fullmatch(line["text"]))]
+    for index, (heading, match) in enumerate(headings):
+        end = headings[index + 1][0]["top"] if index + 1 < len(headings) else page.bbox[3]
+        sample_tables = []
+        for table in tables:
+            if not heading["bottom"] < table.bbox[1] < end:
+                continue
+            cells = table.extract()
+            columns = clean(cells[0][0]).casefold().split()
+            if columns and columns[0] in {"analyse", "parameter"}:
+                sample_tables.append((table.bbox[1], cells))
+        header = [line for line in lines
+                  if heading["bottom"] < line["top"] < end
+                  and line["text"].startswith("Prøvetaking ") and "Prøvetype" in line["text"].split()]
+        section = {"report_id": match[1], "sample": int(match[2]), "page": page.page_number,
+                   "heading": heading["text"], "tables": [cells for _, cells in sample_tables]}
+        if len(header) == 1 and sample_tables:
+            header = header[0]
+            bottom = min(row_top for row_top, _ in sample_tables)
+            spaltene = [word for word in words if header["top"] - 1 <= word["top"] < header["bottom"]]
+            columns = {word["text"]: i for i, word in enumerate(spaltene)}
+            if {"Prøvetaking", "Prøvetype"} <= columns.keys() and bottom > header["bottom"]:
+                for name, key in (("Prøvetaking", "period"), ("Prøvetype", "material")):
+                    column = columns[name]
+                    left = max(page.bbox[0], spaltene[column]["x0"] - 1)
+                    right = spaltene[column + 1]["x0"] - 1 if column + 1 < len(spaltene) else page.bbox[2]
+                    column_text = page.crop((left, header["bottom"] + 0.5, right, bottom)).extract_text()
+                    section[key] = clean(column_text)
+                before = [line["text"] for line in lines if heading["bottom"] < line["top"] < header["top"]]
+                if len(before) > 1 and before[0] == "Merking":
+                    section["label"] = clean(before[1])
+        sections.append(section)
+    return sections
+
+
+def positioned_reports(pages, report_id, normalize):
+    samples, fields, sources, issues = [], [], [], []
+    for page in pages:
+        for section in page.get("positioned_sections", []):
+            sample = section["sample"]
+            if section["report_id"] != report_id:
+                issues.append(f"Side {section['page']}: prøve-ID tilhører en annen rapport")
+                continue
+            date_text = section.get("period", "").translate(str.maketrans("−–", "--"))
+            date_match = DATE.match(date_text)
+            if not date_match or not section.get("material") or not section["tables"]:
+                issues.append(f"Prøve {sample}: kunne ikke lese prøvedato, prøvetype eller resultattabell")
+                continue
+            period = date_match[0]
+            samples.append({"sample": sample, "label": section.get("label") or f"{report_id}-{sample:02}",
+                            "material": section["material"], "note": None})
+            for table in section["tables"]:
+                for row in table[1:]:
+                    raw = " | ".join(clean(cell) for cell in row)
+                    try:
+                        date.fromisoformat(period)
+                        if len(row) == 1:
+                            match = SECTION_RESULT.fullmatch(clean(row[0]))
+                            if not match:
+                                raise ValueError("kunne ikke dele analyseraden i kolonner")
+                            analyte, method, result, unit, uncertainty = match.groups()
+                        elif len(row) >= 4:
+                            analyte, method, result, unit, *extra = (clean(cell) for cell in row)
+                            uncertainty = extra[0] if extra else None
+                            if "*" in analyte:
+                                # Fotnotetallet kan ligge før eller etter analyttnavnet i PDF-teksten.
+                                analyte = re.sub(r"^\d+\s+(?=\D)", "", analyte)
+                                analyte = re.sub(r"\*\s*\d*\s*$", "?", analyte)
+                        else:
+                            raise ValueError("resultattabellen mangler kolonner")
+                        if field_name(analyte).casefold() == "kommentar":
+                            field = {"sample": sample, "period": period, "field": None, **normalize("")}
+                        else:
+                            field = reading(sample, period, analyte, method, result, unit, uncertainty, normalize)
+                        fields.append(field)
+                        sources.append({"sample": sample, "field": field["field"], "page": section["page"],
+                                        "sample_page": section["page"], "raw": raw, "sample_cells": section})
+                    except ValueError as error:
+                        issues.append(f"Prøve {sample}: {error}")
+    return samples, fields, sources, issues
+
+
 def extract(pages, normalize):
     references = {match[1] for page in pages for match in REFERENCE.finditer(page["text"])}
+    demo = {match[1] for page in pages for match in DEMO_REFERENCE.finditer(page["text"])}
+    references |= demo
     if len(references) != 1:
         return None
     report_id = references.pop()
     has_sections = any(re.search(rf"(?m)^{re.escape(report_id)}-[0-9]+\s*$", p["text"]) for p in pages)
-    parser = sections if has_sections else series
+    parser = positioned_reports if demo else sections if has_sections else series
     samples, fields, sources, issues = parser(pages, report_id, normalize)
     numbers = [s["sample"] for s in samples]
     pairs = {(f["sample"], (f["field"] or "").casefold()) for f in fields}
@@ -170,7 +265,7 @@ def extract(pages, normalize):
         "schema_version": 4, "report_type": "INTERN_LAB", "report_id": report_id,
         "samples": samples, "fields": fields,
     }
-    check = None if has_sections else (
+    check = None if has_sections or demo else (
         "Resultattabellen mangler prøvenummer. Kontroller at radrekkefølgen matcher "
         "prøvelisten og at eventuelle jordprøvekommentarer står på riktig plass."
     )
