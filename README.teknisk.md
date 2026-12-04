@@ -32,6 +32,14 @@ stedet. Analysen starter når filen velges, og originalen flyttes ikke.
 
 [Åpne modulskissen i full størrelse](docs/modulskisse.svg)
 
+Avsenderen og den lokale modellkjøringen ligger innenfor brannmurgrensen.
+Planlagt produksjonslevering krysser grensen via et REST API over HTTPS.
+Ingest-laget mottar godkjent JSON og registrerer den i PostgreSQL før
+dbt-arbeidet.
+dbt bruker dataene i PostgreSQL til to formål. **KVALITET** dekker
+kontroller av rapportdataene. **TILRETTELEGGING** dekker modellering av
+data for videre bruk. Den lokale piloten kjører `receiver_v2` og SQLite.
+
 | Modul | Oppgave |
 | --- | --- |
 | [loraedge.py](loraedge.py) | Leser PDF-en med pdfplumber, håndterer OCR ved behov, velger uttrekksmetode og validerer tall og kildehenvisninger før levering. Inneholder også testmottakeren. |

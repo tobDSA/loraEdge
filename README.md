@@ -27,8 +27,8 @@ hva som kan sendes videre.
    bruker programmet faste tabellregler.
 3. **Programmet sjekker forslaget, og du godkjenner.** Programmet sjekker
    at talltekst, prøve, enhet og dato stemmer med kilden. Du sammenligner
-   resultatet med PDF-en og godkjenner før noe sendes. Både PDF-en og
-   språkmodellen behandles lokalt på avsenderen.
+   resultatet med PDF-en og godkjenner før noe sendes. Modellen kjører
+   lokalt på samme maskin som leser PDF-en.
 
 ### Eksempel fra en prøverapport
 
@@ -50,6 +50,31 @@ analysekolonnen i hver PDF, og én prøve kan ha flere analyserader.
 Verdien `24` og tegnet `<` får hvert sitt felt. Dermed kan et system
 skille en målegrense fra en målt verdi når resultatene brukes senere.
 
+### Hvor språkmodellen passer inn
+
+![Komponentdiagram som viser språkmodellen som del av lokal PDF-behandling, kildekontroll og godkjent levering](docs/modulskisse.svg)
+
+[Åpne modulskissen i full størrelse](docs/modulskisse.svg) ·
+[Les om modulene og modellvalget](README.teknisk.md#modulskisse)
+
+På høyre side viser skissen hva som kan skje med dataene etter
+godkjenning. I planlagt drift sendes bare godkjente rapportdata over
+brannmurgrensen til et REST API via HTTPS. Ingest-laget tar imot
+rapportdataene og lagrer dem i PostgreSQL. Derfra kan dbt teste datakvaliteten og klargjøre dataene for
+videre bruk. Dette er det planlagte mottaket. Dagens pilot bruker et
+lokalt testmottak med SQLite.
+
+Modellen hjelper med å forstå hva som hører sammen. I tyttebæreksemplet
+knytter den resultatet til riktig prøve, dato og enhet. Programmet
+kontrollerer kilden og sørger for at målegrensen beholdes i de ferdige
+dataene. Du kan sjekke akkurat den raden i PDF-en før du godkjenner.
+
+Når et nytt rapportoppsett kommer inn, kan vi prøve å tilpasse
+faginstruksen og måle hvor godt modellen gjør jobben mot eksempler som
+en fagperson har kontrollert. Det gir et grunnlag for å avgjøre hvor
+uttrekket kan spare arbeid, og hvilke opplysninger som fortsatt trenger
+særskilt oppfølging.
+
 ### Hva dette gjør mulig
 
 Når flere rapportoppsett ender i de samme feltene, kan mottaket samle
@@ -59,6 +84,84 @@ originalen ved behov. Det kan redusere manuell avskrift og gi fagpersonen
 mer tid til å vurdere avvik og tvetydige resultater. Nye rapportoppsett
 må prøves mot manuelt kontrollerte eksempler før de tas i bruk. Ukjente
 måleenheter eller uavklarte radkoblinger sendes til lokal gjennomgang.
+
+## Språkmodellene i Ollama
+
+Ollama er programmet som kjører språkmodellene på avsenderens maskin.
+loraEdge velger én modell om gangen. Modellen får resultatradene og en
+faginstruks for de rapportoppsettene der vi bruker språktolkning.
+Programmet kontrollerer deretter svaret mot PDF-en før fagpersonen ser
+uttrekket. Modellvalget endrer ikke hvilke felter mottaket får.
+
+### Hvor kommer modellene fra?
+
+- **Gemma 3 4B** ble lansert av **Google DeepMind** i mars 2025. Gemma 3
+  bygger på forskning fra Gemini-familien. Google beskriver trening på
+  egne TPU-akseleratorer og oppgir **4 billioner treningstokens** for
+  4B-varianten. Treningsgrunnlaget omfatter blant annet nettinnhold på
+  over 140 språk, kode, matematikk og bilder. [Lanseringen fra Google](https://blog.google/innovation-and-ai/technology/developers-tools/gemma-3/) · [Gemma 3-modellkortet](https://gemma.ai/models/gemma-3/)
+- **Qwen3 4B** kommer fra **Qwen-teamet i Alibaba Cloud**, som lanserte
+  Qwen3 i april 2025 som etterfølger til Qwen2.5. Teamet beskriver et
+  treningsgrunnlag på omtrent **36 billioner tokens** på 119 språk og
+  dialekter. Det omfatter blant annet tekst hentet fra PDF-er og
+  maskinlagde eksempler innen matematikk og programmering. [Qwen3-lanseringen](https://qwenlm.github.io/blog/qwen3/) · [Qwen3s tekniske rapport](https://arxiv.org/html/2505.09388v1#S3)
+- **Ministral 3 8B** ble lansert av **Mistral AI**, med base i Paris, i
+  desember 2025. Familien er laget for å kunne kjøres på lokalt utstyr.
+  Mistral oppgir **over 10 billioner teksttokens** for 8B-familien i sin
+  treningsoversikt. Dataene omfatter blant annet Common Crawl,
+  fagmateriale, maskinlagde eksempler og bilder. [Mistral 3-lanseringen](https://mistral.ai/news/mistral-3/) · [Mistrals treningsoversikt for 8B](https://legal.mistral.ai/documents/Ministral%203%20-%208B%20-%20Public%20Summary%20of%20Training%20Content.docx.pdf)
+
+En billion er tusen milliarder. Tallene over beskriver datamengden
+produsentene brukte under trening. Kildene oppgir hvem som utviklet
+modellene og hva de opplyser om treningen. Vi har ikke bekreftet det
+fysiske datasenteret for noen av modellene. I loraEdge bruker vi ferdig
+trente modeller lokalt.
+
+### Hvor mye kan de lese om gangen?
+
+Et **token** er en liten del av teksten, for eksempel et ord, en orddel
+eller et tegn. **Kontekstvinduet** er arbeidsplassen for én forespørsel.
+Faginstruksen, resultatradene og svaret bruker plass i samme vindu.
+
+| Modell | Oppgitt kontekstgrense | Innstilling i loraEdge |
+| --- | --- | ---: |
+| **Gemma 3 4B** | 131 072 tokens, omtalt som 128K. [Google](https://gemma.ai/models/gemma-3/) | 4 096 |
+| **Qwen3 4B** | 32 768 som grunninnstilling og opptil 131 072 med YaRN, en egen innstilling for lengre kontekst. Den lokale GGUF-pakken oppgir 40 960 i pakkens konfigurasjon. [Qwens modellkort](https://huggingface.co/Qwen/Qwen3-4B-GGUF) · [Pakkens Ollama-parametre](https://huggingface.co/Qwen/Qwen3-4B-GGUF/blob/main/params) | 4 096 |
+| **Ministral 3 8B** | 262 144 tokens, omtalt som 256K. [Mistrals modellkort](https://huggingface.co/mistralai/Ministral-3-8B-Instruct-2512) | 4 096 |
+
+På vår **MacBook Air med Apple M4 og 16 GB delt minne** ber loraEdge
+Ollama om et vindu på **4 096 tokens** per kjøring. Programmet setter
+også en øvre grense på **2 500 genererte tokens** for svaret, innenfor
+plassen som er tilgjengelig i konteksten. Derfor sender vi de relevante
+resultatradene sammen med faginstruksen.
+
+Et lengre vindu krever mer arbeidsminne i tillegg til plassen som trengs
+for selve modellen. I Ollama er de dokumenterte standardene 4K ved
+under 24 GiB grafikkminne, 32K fra 24 til under 48 GiB, og 256K fra
+48 GiB. Det er standardinnstillinger i Ollama. loraEdge angir sin egen
+innstilling, og modellens egen grense gjelder fortsatt. Vi har ikke
+målt maksimal kontekst eller minnebruk for hver modell på M4-maskinen.
+[Ollamas dokumentasjon om kontekst og minne](https://docs.ollama.com/context-length)
+
+### Hva vi har testet lokalt
+
+| Språkmodell | Lokal størrelse | Hva vi har sett i loraEdge |
+| --- | ---: | --- |
+| **Gemma 3 4B** · `gemma3:4b` | 3,4 GB | Standard i piloten. Traff alle 15 fasitradene og brukte kortere samlet tid enn Qwen3 i den første sammenligningen. |
+| **Qwen3 4B** · `hf.co/Qwen/Qwen3-4B-GGUF:Q4_K_M` | 2,5 GB | Traff også alle 15 fasitradene. Den minste modellfila, og et alternativ når vi vil sjekke samme type uttrekk med en annen modell. |
+| **Ministral 3 8B** · `ministral-3:8b` | 6,0 GB | Traff 7 av 15 fasitrader. Den utelot blant annet enheter og deler av resultatteksten. Valideringen stoppet rapporten med avvik. |
+
+En rad telte som riktig når blant annet verdi, enhet og dato stemte med
+det manuelt kontrollerte fasitsettet. Tallene kommer fra den første testen
+med to syntetiske rapporter. De gir et foreløpig grunnlag for modellvalget
+på denne maskinen. Flere rapportoppsett og virkelige prøvesvar må testes
+før resultatene kan generaliseres. Filstørrelsen er plassen modellen tar på disken i det komprimerte
+formatet vi bruker. Minnebruk og kjøretid avhenger også av konteksten og
+kjøringen.
+
+Kjør `ollama list` for å se hva den lokale serveren kan kjøre.
+`ollama ps` viser hvilke modeller som er lastet i minnet akkurat nå.
+[Se fasit, modellvalg og kjørekommandoer i den tekniske README-en](README.teknisk.md#fasit-og-modeller).
 
 ---
 
@@ -87,6 +190,17 @@ kontrollen og trykk **Godkjenn og send til testmottaker**.
 ![Flytskjema for PDF-kø, godkjenning, kvittering og flytting i dropBox](docs/dropbox-flyt.svg)
 
 [Åpne detaljskissen i full størrelse](docs/dropbox-flyt.svg)
+
+#### Hvor behandles rapportene?
+
+Ollama kjører språkmodellen på avsenderens maskin. I piloten kobler
+loraEdge til Ollama på en lokal adresse, og oppstartskommandoen slår
+av Ollamas skyfunksjoner. Original-PDF, sidetekst og det modellen får
+tilsendt, blir på avsenderen. Bare godkjente rapportdata går til
+mottaket. I planlagt drift ligger avsenderen og modellkjøringen
+innenfor virksomhetens brannmur. Den eneste flyten over grensen i
+skissene er leveringen av godkjente data og kvitteringen tilbake,
+begge via REST API over HTTPS. Piloten bruker lokal HTTP på localhost.
 
 #### Hvorfor kan «Analyserer» stå en stund?
 
@@ -137,5 +251,3 @@ De fem PDF-ene ligger i `dropBox/syntetic/`. Kopier en fil til
 - [Rapport_P2609482_1_syntetisk_v031.pdf](dropBox/syntetic/Rapport_P2609482_1_syntetisk_v031.pdf)
 - [Rapport_P261107_1_syntetisk_v031.pdf](dropBox/syntetic/Rapport_P261107_1_syntetisk_v031.pdf)
 - [Rapport_P2610835_1_syntetisk_v031.pdf](dropBox/syntetic/Rapport_P2610835_1_syntetisk_v031.pdf)
-
-[Modulskisse, språkmodeller og testskjema](README.teknisk.md#modulskisse)

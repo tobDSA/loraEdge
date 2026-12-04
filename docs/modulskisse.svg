@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" role="img" aria-labelledby="title desc">
   <title id="title">loraEdge – UML-lignende komponentdiagram</title>
-  <desc id="desc">Avsenderpakken viser PDF, lokal OCR, loraedge.py, Ollama, regler for intern metode og gjennomgangsskjermen. Etter brukerens godkjenning går strukturert JSON til mottakerpakken, som inneholder testmottaker og SQLite.</desc>
+  <desc id="desc">Avsenderpakken viser PDF, lokal OCR, loraedge.py, Ollama, regler for intern metode og gjennomgangsskjermen. Etter godkjenning går strukturerte data til mottaket. Planlagt løp går via ingest-laget og PostgreSQL til dbt, som brukes til kvalitet og tilrettelegging. Inngangen til produksjonsmottaket er REST API over HTTPS. Dagens pilot bruker testmottaker og SQLite innenfor brannmurgrensen.</desc>
   <defs>
     <marker id="arrow" markerWidth="13" markerHeight="14" refX="11" refY="7" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M2 2 L11 7 L2 12" fill="none" stroke="#344e61" stroke-width="2.2"/>
@@ -17,6 +17,7 @@
       .body { font-size: 23px; }
       .type, .edge { font-size: 22px; fill: #355264; }
       .frame { fill: #f3f7fa; stroke: #6b8597; stroke-width: 2; }
+      .boundary { fill: #f1f7f4; stroke: #48796a; stroke-width: 3; }
       .node { fill: white; stroke: #577487; stroke-width: 2; }
       .flow, .depends { fill: none; stroke: #344e61; stroke-width: 2.5; marker-end: url(#arrow); }
       .depends { stroke-dasharray: 7 5; }
@@ -25,10 +26,10 @@
   <rect width="1440" height="900" fill="#fff"/>
   <text x="40" y="62" class="title">loraEdge – komponentdiagram</text>
 
-  <path class="frame" d="M40 842 V104 H385 L410 132 H966 V842 Z"/>
-  <text x="65" y="132" class="package">Avsender · edge-maskin</text>
-  <path class="frame" d="M1060 842 V104 H1320 L1345 132 H1400 V842 Z"/>
-  <text x="1082" y="132" class="package">Lokalt testmottak</text>
+  <path class="boundary" d="M40 842 V104 H480 L505 132 H966 V842 Z"/>
+  <text x="65" y="132" class="package">Avsender · innenfor brannmuren</text>
+  <path class="frame" d="M1060 842 V104 H1372 L1400 132 V842 Z"/>
+  <text x="1082" y="132" class="package">Mottak og bearbeiding</text>
 
   <!-- Local sources and optional OCR dependency. -->
   <path class="flow" d="M285 270 V307"/>
@@ -73,20 +74,46 @@
   <circle cx="127" cy="758" r="8" fill="none" stroke="#344e61" stroke-width="2"/>
   <path d="M127 766v23m-14-13h28m-14 13-11 15m11-15 11 15" fill="none" stroke="#344e61" stroke-width="2"/>
   <path class="flow" d="M160 782 H286 V728"/>
-  <text x="315" y="790" class="edge">Bruker kontrollerer og godkjenner</text>
-  <text x="315" y="820" class="edge">Kvittert → prosessed · Ugyldig → failed</text>
-  <path class="flow" d="M890 680 H1090"/>
-  <rect x="900" y="634" width="179" height="35" rx="5" fill="#fff"/>
-  <text x="990" y="659" class="edge" text-anchor="middle">HTTP POST · JSON</text>
+  <text x="315" y="779" class="edge">Bruker godkjenner</text>
+  <text x="315" y="811" class="edge">PDF-en forblir lokal</text>
+  <path class="flow" d="M774 728 V773"/>
+  <text x="871" y="757" class="edge" text-anchor="middle">Lokal HTTP</text>
+  <rect x="618" y="773" width="310" height="53" fill="#fff" stroke="#7891a2" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="773" y="796" class="type" text-anchor="middle">Dagens lokale pilot</text>
+  <text x="773" y="820" class="body" text-anchor="middle">receiver_v2 → SQLite</text>
+  <path class="flow" d="M890 680 H1015 V226 H1085"/>
+  <rect x="970" y="458" width="88" height="86" rx="5" fill="#fff"/>
+  <text x="1014" y="481" class="edge" text-anchor="middle">HTTPS</text>
+  <text x="1014" y="506" class="edge" style="font-size:20px" text-anchor="middle">REST API</text>
+  <text x="1014" y="531" class="edge" text-anchor="middle">JSON</text>
 
-  <rect class="node" x="1090" y="629" width="280" height="99"/>
-  <use href="#component" x="1324" y="645"/>
-  <text x="1230" y="668" class="name" text-anchor="middle">receiver_v2</text>
-  <text x="1230" y="705" class="body" text-anchor="middle">Kvitterer og viser rapport</text>
-  <path class="flow" d="M1230 728 V755"/>
-  <path d="M1114 770v36c0 20 232 20 232 0v-36z" fill="#fff" stroke="#577487" stroke-width="2"/>
-  <ellipse cx="1230" cy="770" rx="116" ry="13" fill="#fff" stroke="#577487" stroke-width="2"/>
-  <text x="1230" y="806" class="body" text-anchor="middle">SQLite-testjournal</text>
+  <!-- Planlagt mottak og bearbeiding. -->
+  <text x="1230" y="174" class="type" text-anchor="middle">Planlagt produksjonsløp</text>
+  <rect class="node" x="1085" y="190" width="290" height="80"/>
+  <use href="#component" x="1332" y="204"/>
+  <text x="1230" y="222" class="name" text-anchor="middle">Ingest-lag</text>
+  <text x="1230" y="253" class="body" text-anchor="middle">Registrerer rapportdata</text>
+  <path class="flow" d="M1230 270 V306"/>
+
+  <path d="M1111 322v48c0 19 238 19 238 0v-48z" fill="#fff" stroke="#577487" stroke-width="2"/>
+  <ellipse cx="1230" cy="322" rx="119" ry="13" fill="#fff" stroke="#577487" stroke-width="2"/>
+  <text x="1230" y="365" class="name" text-anchor="middle">PostgreSQL</text>
+  <path class="flow" d="M1230 386 V422"/>
+
+  <rect class="node" x="1085" y="422" width="290" height="74"/>
+  <use href="#component" x="1332" y="435"/>
+  <text x="1230" y="453" class="name" text-anchor="middle">dbt</text>
+  <text x="1230" y="483" class="body" text-anchor="middle">Tester og modellerer data</text>
+
+  <path class="flow" d="M1170 496 V531"/>
+  <path class="flow" d="M1290 496 V518 H1387 V675 H1375"/>
+  <rect x="1085" y="531" width="290" height="78" fill="#e7f1e8" stroke="#78998a" stroke-width="2"/>
+  <text x="1230" y="564" class="name" text-anchor="middle">KVALITET</text>
+  <text x="1230" y="593" class="body" text-anchor="middle">Kontroller av rapportdata</text>
+
+  <rect x="1085" y="636" width="290" height="78" fill="#e7f1e8" stroke="#78998a" stroke-width="2"/>
+  <text x="1230" y="669" class="name" text-anchor="middle">TILRETTELEGGING</text>
+  <text x="1230" y="698" class="body" text-anchor="middle">Data for videre bruk</text>
 
   <path class="depends" d="M60 873 H105"/>
   <text x="117" y="881" class="edge">Bruker komponent</text>
