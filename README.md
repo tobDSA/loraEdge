@@ -241,6 +241,16 @@ Vanlig omstart bevarer journalen. Bruk samme verdi for `LORAEDGE_STATE`
 når du vil fortsette i samme testjournal. En annen mappe gir et eget
 mottak med sin egen historikk. Se [hvordan lagringen virker](README.teknisk.md#lagring-og-duplikater).
 
+## Alternativ test over Tailscale
+
+I MQTT-testen kjører avsenderens gjennomgang på **tibstud14**, og
+Mosquitto og rapportmottakeren kjører på **tibstud16**. Åpne
+gjennomgangen på localhost på tibstud14. Godkjent JSON sendes gjennom
+Tailscale, mens original-PDF-en blir på avsenderen. PDF-en flyttes
+etter at rapportmottakeren har bekreftet lagring.
+
+[Oppsett og kommandoer for begge maskinene](README.teknisk.md#mqtt-over-tailscale)
+
 ## Eksempelfiler
 
 De fem PDF-ene ligger i `dropBox/syntetic/`. Kopier en fil til

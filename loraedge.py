@@ -295,32 +295,41 @@ def validate(result, metadata, candidates, issues):
     return (None if issues else payload), findings, normalized
 
 
-def deliver(payload):
-    url = os.environ.get("LORAEDGE_TEST_URL", "http://127.0.0.1:8765/reports")
+def journal_delivery(payload, destination, request):
     report_type = "INTERN_CESIUM" if payload["report_type"] == "INTERN_LAB" else payload["report_type"]
-    key = digest(encode([url, report_type, payload["report_id"]]))
+    key = digest(encode([destination, report_type, payload["report_id"]]))
     checksum = digest(encode(payload))
-    headers = {"Idempotency-Key": key}
-    token = os.environ.get("LORAEDGE_TEST_TOKEN")
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
     with closing(sqlite3.connect(STATE / "delivery.sqlite", timeout=30)) as database, database:
         database.execute("CREATE TABLE IF NOT EXISTS deliveries (key TEXT PRIMARY KEY, checksum TEXT, status TEXT)")
         database.execute("BEGIN IMMEDIATE")
         prior = database.execute("SELECT checksum FROM deliveries WHERE key = ?", (key,)).fetchone()
         if prior and prior[0] != checksum:
             return "conflict"
+        status = request(key, checksum)
+        database.execute("INSERT OR REPLACE INTO deliveries VALUES (?, ?, ?)", (key, checksum, status))
+    return status
+
+
+def deliver(payload):
+    url = os.environ.get("LORAEDGE_TEST_URL", "http://127.0.0.1:8765/reports")
+
+    def send(key, checksum):
+        headers = {"Idempotency-Key": key}
+        token = os.environ.get("LORAEDGE_TEST_TOKEN")
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
         try:
             ack = rpc(url, payload, headers=headers, timeout=15)
-            status = "delivered" if ack.get("idempotency_key") == key else "unconfirmed"
+            if ack.get("idempotency_key") == key:
+                return "already_delivered" if ack.get("already_registered") is True else "delivered"
         except HTTPError as error:
-            status = "conflict" if error.code == 409 else "unconfirmed"
+            if error.code == 409:
+                return "conflict"
         except (URLError, ValueError, TimeoutError, AttributeError):
-            status = "unconfirmed"
-        database.execute("INSERT OR REPLACE INTO deliveries VALUES (?, ?, ?)", (key, checksum, status))
-    if status == "delivered" and ack.get("already_registered") is True:
-        return "already_delivered"
-    return status
+            pass
+        return "unconfirmed"
+
+    return journal_delivery(payload, url, send)
 
 
 def prepare(path, model):
@@ -402,71 +411,79 @@ class Receiver(BaseHTTPRequestHandler):
             if not 0 < size <= 1_000_000 or not re.fullmatch(r"[0-9a-f]{64}", key):
                 raise ValueError
             data = json.loads(self.rfile.read(size))
-            body = encode(data)
+            encode(data)
         except (ValueError, UnicodeError):
             return self.reply(400, {})
-        version = data.get("schema_version") if isinstance(data, dict) else None
-        schema = PAYLOAD_SCHEMA
-        if version == 4:
-            schema = PAYLOAD_SCHEMA_V4
-        elif version == 3:
-            schema = PAYLOAD_SCHEMA_V3
-        elif version == 2:
-            schema = PAYLOAD_SCHEMA_V2
-        if schema_errors(schema, data):
-            return self.reply(422, {})
-        if version in (2, 3, 4):
-            samples = [sample["sample"] for sample in data["samples"]]
-            fields = [(field["sample"], (field["field"] or "").casefold()) for field in data["fields"]]
-            if (len(samples) != len(set(samples)) or set(samples) != {sample for sample, _ in fields}
-                    or len(fields) != len(set(fields))
-                    or (version in (2, 3) and len(fields) != len(samples))):
-                return self.reply(422, {})
-        with closing(sqlite3.connect(STATE / "received.sqlite")) as database, database:
-            database.execute("CREATE TABLE IF NOT EXISTS reports (key TEXT PRIMARY KEY, body BLOB)")
-            cursor = database.execute("INSERT OR IGNORE INTO reports VALUES (?, ?)", (key, body))
-            saved = database.execute("SELECT body FROM reports WHERE key = ?", (key,)).fetchone()[0]
-        if saved != body:
-            return self.reply(409, {})
-        if cursor.rowcount:
-            message = f"Mottok rapport {data['report_id']} med {len(data['fields'])} resultatrader"
-        else:
-            message = f"Rapport {data['report_id']} er allerede registrert"
-        divider = "═" * 72
-        if sys.stdout.isatty():
-            color = 32 if cursor.rowcount else 31
-            message = f"\x1b[{color}m{message}\x1b[0m"
-            divider = f"\x1b[38;5;208m{divider}\x1b[0m"
-        print(divider)
-        print(self.format_report(data).strip())
-        print(message, flush=True)
-        return self.reply(201 if cursor.rowcount else 200, {
-            "idempotency_key": key, "already_registered": cursor.rowcount == 0,
-        })
+        code = accept_report(data, key, self.format_report)
+        reply = {"idempotency_key": key, "already_registered": code == 200} if code in (200, 201) else {}
+        return self.reply(code, reply)
+
+
+def accept_report(data, key, format_report):
+    body = encode(data)
+    version = data.get("schema_version") if isinstance(data, dict) else None
+    schema = PAYLOAD_SCHEMA
+    if version == 4:
+        schema = PAYLOAD_SCHEMA_V4
+    elif version == 3:
+        schema = PAYLOAD_SCHEMA_V3
+    elif version == 2:
+        schema = PAYLOAD_SCHEMA_V2
+    if schema_errors(schema, data):
+        return 422
+    if version in (2, 3, 4):
+        samples = [sample["sample"] for sample in data["samples"]]
+        fields = [(field["sample"], (field["field"] or "").casefold()) for field in data["fields"]]
+        if (len(samples) != len(set(samples)) or set(samples) != {sample for sample, _ in fields}
+                or len(fields) != len(set(fields))
+                or (version in (2, 3) and len(fields) != len(samples))):
+            return 422
+    with closing(sqlite3.connect(STATE / "received.sqlite")) as database, database:
+        database.execute("CREATE TABLE IF NOT EXISTS reports (key TEXT PRIMARY KEY, body BLOB)")
+        cursor = database.execute("INSERT OR IGNORE INTO reports VALUES (?, ?)", (key, body))
+        saved = database.execute("SELECT body FROM reports WHERE key = ?", (key,)).fetchone()[0]
+    if saved != body:
+        return 409
+    if cursor.rowcount:
+        message = f"Mottok rapport {data['report_id']} med {len(data['fields'])} resultatrader"
+    else:
+        message = f"Rapport {data['report_id']} er allerede registrert"
+    divider = "═" * 72
+    if sys.stdout.isatty():
+        color = 32 if cursor.rowcount else 31
+        message = f"\x1b[{color}m{message}\x1b[0m"
+        divider = f"\x1b[38;5;208m{divider}\x1b[0m"
+    print(divider)
+    print(format_report(data).strip())
+    print(message, flush=True)
+    return 201 if cursor.rowcount else 200
 
 
 class ReceiverV2(Receiver):
     def format_report(self, data):
-        lines = ["", "Analyserapport", f"Rapport {data['report_id']}", ""]
-        if data.get("samples"):
-            samples = sorted(data["samples"], key=lambda sample: sample["sample"])
-            lines.extend(["Prøver", *format_table(
-                ("Prøve", "Innsenders merking", "Materiale", "Merknad"),
-                [(str(row["sample"]), row["label"], row["material"], row["note"] or "–") for row in samples],
-            ), ""])
-        rows = []
-        for field in sorted(data["fields"], key=lambda row: row["sample"]):
-            if field["status"] == "missing":
-                result, unit = "Mangler", "–"
-            else:
-                value = str(field["value"]).replace(".", ",")
-                operator = "" if field["operator"] == "=" else field["operator"]
-                result, unit = f"{operator}{value}", field["unit"]
-            period = datetime.fromisoformat(field["period"]).strftime("%d.%m.%Y")
-            rows.append((str(field["sample"]), field["field"] or "–", period, result, unit, field.get("uncertainty") or "–", field.get("method") or "–"))
-        lines.extend(["Analyseresultater", *format_table(("Prøve", "Analytt / isotop", "Uttaksdato", "Resultat", "Enhet", "Måleusikkerhet", "Metode"), rows)])
-        return "\n".join(lines) + "\n"
+        return format_received_report(data)
 
+
+def format_received_report(data):
+    lines = ["", "Analyserapport", f"Rapport {data['report_id']}", ""]
+    if data.get("samples"):
+        samples = sorted(data["samples"], key=lambda sample: sample["sample"])
+        lines.extend(["Prøver", *format_table(
+            ("Prøve", "Innsenders merking", "Materiale", "Merknad"),
+            [(str(row["sample"]), row["label"], row["material"], row["note"] or "–") for row in samples],
+        ), ""])
+    rows = []
+    for field in sorted(data["fields"], key=lambda row: row["sample"]):
+        if field["status"] == "missing":
+            result, unit = "Mangler", "–"
+        else:
+            value = str(field["value"]).replace(".", ",")
+            operator = "" if field["operator"] == "=" else field["operator"]
+            result, unit = f"{operator}{value}", field["unit"]
+        period = datetime.fromisoformat(field["period"]).strftime("%d.%m.%Y")
+        rows.append((str(field["sample"]), field["field"] or "–", period, result, unit, field.get("uncertainty") or "–", field.get("method") or "–"))
+    lines.extend(["Analyseresultater", *format_table(("Prøve", "Analytt / isotop", "Uttaksdato", "Resultat", "Enhet", "Måleusikkerhet", "Metode"), rows)])
+    return "\n".join(lines) + "\n"
 
 def format_table(headings, rows):
     widths = [max(map(len, column)) for column in zip(headings, *rows)]
@@ -484,11 +501,17 @@ def main():
     process.add_argument("pdf", type=Path)
     process.add_argument("--model", default=os.environ.get("LORAEDGE_MODEL", "gemma3:4b"))
     process.add_argument("--send-test", action="store_true", help="Åpner lokal gjennomgang før testlevering")
-    review = commands.add_parser("review", help="Lokal skjerm for kildekontroll og godkjenning")
-    review.add_argument("pdf", type=Path, nargs="?", help="Åpne en PDF eller mappe uten å flytte filer")
-    review.add_argument("--inbox", type=Path, default=ROOT / "dropBox", help="Mappe for PDF-er som skal behandles")
-    review.add_argument("--model", default=os.environ.get("LORAEDGE_MODEL", "gemma3:4b"))
-    review.add_argument("--port", type=int, default=8766)
+    for name, help_text in (("review", "Lokal gjennomgang med HTTP-testlevering"),
+                            ("review-mqtt", "Lokal gjennomgang med MQTT-levering over Tailscale")):
+        review = commands.add_parser(name, help=help_text)
+        review.add_argument("pdf", type=Path, nargs="?", help="Åpne en PDF eller mappe uten å flytte filer")
+        review.add_argument("--inbox", type=Path, default=ROOT / "dropBox", help="Mappe for PDF-er som skal behandles")
+        review.add_argument("--model", default=os.environ.get("LORAEDGE_MODEL", "gemma3:4b"))
+        review.add_argument("--port", type=int, default=8766)
+    receive_mqtt = commands.add_parser("receiver-mqtt", help="Motta rapporter fra Mosquitto")
+    for command, default_host in ((review, "tibstud16.taile118ca.ts.net"), (receive_mqtt, "127.0.0.1")):
+        command.add_argument("--broker", default=os.environ.get("LORAEDGE_MQTT_HOST", default_host))
+        command.add_argument("--mqtt-port", type=int, default=int(os.environ.get("LORAEDGE_MQTT_PORT", "1883")))
     for name, handler in (("receiver", Receiver), ("receiver_v2", ReceiverV2)):
         receiver = commands.add_parser(name)
         receiver.add_argument("--port", type=int, default=8765)
@@ -499,11 +522,27 @@ def main():
         with HTTPServer(("127.0.0.1", args.port), args.handler) as server:
             print(f"Testmottaker på port {args.port}", flush=True)
             server.serve_forever()
-    elif args.command == "review" or args.send_test:
+    elif args.command == "receiver-mqtt":
+        from mqtt_transport import Broker, receive
+        STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+        try:
+            receive(Broker(args.broker, args.mqtt_port),
+                    lambda data, key: accept_report(data, key, format_received_report), encode)
+        except (OSError, ValueError) as error:
+            parser.exit(1, f"MQTT-mottakeren kunne ikke koble til: {error}\n")
+    elif args.command in {"review", "review-mqtt"} or args.send_test:
         from sender_review import serve
         watch = args.pdf is None
         folder = args.inbox if watch else args.pdf
-        serve(folder, getattr(args, "port", 8766), lambda path: prepare(path, args.model), save_review, deliver, watch=watch)
+        send = deliver
+        if args.command == "review-mqtt":
+            from mqtt_transport import Broker, send_report
+            broker = Broker(args.broker, args.mqtt_port)
+
+            def send(payload):
+                return journal_delivery(payload, broker.destination,
+                                        lambda key, checksum: send_report(broker, payload, key, checksum, encode))
+        serve(folder, getattr(args, "port", 8766), lambda path: prepare(path, args.model), save_review, send, watch=watch)
     else:
         return 0 if run(args.pdf, args.model) else 2
 

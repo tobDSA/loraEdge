@@ -4,9 +4,9 @@
 
 Piloten bruker to lokale prosesser. Avsenderen analyserer og viser PDF-en
 for godkjenning. Testmottakeren tar imot godkjente data og lagrer dem i
-SQLite. Transporten går over HTTP på numerisk loopback, uten proxy eller
-omdirigering. Mottak mot PostgreSQL og eventuell MQTT-transport er senere
-integrasjonsarbeid.
+SQLite. Den vanlige testen bruker HTTP på numerisk loopback, uten proxy
+eller omdirigering. Det finnes også et separat MQTT-testløp over
+Tailscale. Integrasjon med PostgreSQL ligger utenfor disse testløpene.
 
 ## Lokalt oppsett
 
@@ -121,6 +121,95 @@ OCR-leses lokalt med Vision. OCR-sider krever lokal kildekontroll, blant
 annet fordi OCR kan feiltolke målegrenser eller flytte verdier mellom
 kolonner. Prøvenumre avstemmes mot antall mottatte prøver. Resultatene
 leveres samlet etter validering av hele rapporten.
+
+## MQTT over Tailscale
+
+| Maskin | Rolle |
+| --- | --- |
+| `tibstud14.taile118ca.ts.net` | Avsender. Kjører lokal PDF-analyse, Ollama og nettlesergjennomgangen. |
+| `tibstud16.taile118ca.ts.net` | Mottak. Kjører Mosquitto på port 1883 og `receiver-mqtt`, som lagrer i SQLite. |
+
+På begge maskiner, fra prosjektmappa, oppdater miljøet med
+`venv/bin/python -m pip install -r requirements.txt`. Sett
+`LORAEDGE_MQTT_USERNAME` og `LORAEDGE_MQTT_PASSWORD` i hver terminal
+dersom brokeren bruker passord. Bruk avsenderkontoen på tibstud14 og
+mottakerkontoen på tibstud16.
+
+**På tibstud16**, med Mosquitto i gang:
+
+```sh
+LORAEDGE_STATE=.loraedge/tailscale-v4 venv/bin/python loraedge.py receiver-mqtt
+```
+
+Denne kommandoen kobler mottakeren til Mosquitto på `127.0.0.1:1883`.
+Vent på meldingen «MQTT-mottaker lytter».
+
+**På tibstud14**:
+
+```sh
+nc -vz tibstud16.taile118ca.ts.net 1883
+LORAEDGE_STATE=.loraedge/tailscale-v4 venv/bin/python loraedge.py review-mqtt
+```
+
+Åpne [gjennomgangen](http://127.0.0.1:8766/) i nettleseren på tibstud14.
+Hvis den lokale HTTP-gjennomgangen allerede kjører på samme port, stopp
+den først eller start `review-mqtt --port 8767` og åpne den porten.
+Godkjenn en syntetisk rapport som vanlig. Bruk samme tilstandsmappe ved
+omkjøring på hver maskin. Databasene ligger lokalt på hver sin maskin.
+
+### Mosquitto på tibstud16
+
+Hvis `nc` melder «Connection refused», sjekk porten på tibstud16 med
+`lsof -nP -iTCP:1883 -sTCP:LISTEN`. Kontroller at Mosquitto lytter på
+Tailscale-adressen og at tilgangen er tillatt fra tibstud14 i tailnettet.
+En Mosquitto-instans som kjører på tibstud14, tar ikke imot på tibstud16.
+
+For et eget testoppsett uten en eksisterende brokerkonfigurasjon kan
+Mosquitto bruke to lyttere, én for den lokale mottakeren og én på
+Tailscale-IP-en. Eksemplet bruker egne kontoer med avgrensede
+topic-rettigheter. Opprett passordfila bare første gang.
+
+```sh
+mkdir -p .loraedge/mqtt
+mosquitto_passwd -c .loraedge/mqtt/passwd loraedge-sender
+mosquitto_passwd .loraedge/mqtt/passwd loraedge-receiver
+cat > .loraedge/mqtt/acl <<'EOF'
+user loraedge-sender
+topic write loraedge/v4/reports
+topic read loraedge/v4/acks/+
+
+user loraedge-receiver
+topic read loraedge/v4/reports
+topic write loraedge/v4/acks/+
+EOF
+tail_ip=$(tailscale ip -4)
+test -n "$tail_ip" && cat > .loraedge/mqtt/mosquitto.conf <<EOF
+listener 1883 127.0.0.1
+listener 1883 $tail_ip
+allow_anonymous false
+password_file $PWD/.loraedge/mqtt/passwd
+acl_file $PWD/.loraedge/mqtt/acl
+EOF
+test -n "$tail_ip" && mosquitto -c .loraedge/mqtt/mosquitto.conf
+```
+
+Bruk `--broker` eller `LORAEDGE_MQTT_HOST` for å overstyre broker-adressen,
+og `--mqtt-port` eller `LORAEDGE_MQTT_PORT` for porten. Fjernforbindelser
+bruker et Tailscale-navn under `.ts.net` som må slå opp til en
+Tailscale-adresse. MQTT går over den krypterte Tailscale-forbindelsen
+mellom maskinene. Den lokale forbindelsen til brokeren bruker loopback.
+[Konfigurasjon for Mosquitto](https://mosquitto.org/man/mosquitto-conf-5.html)
+
+### Emner og kvitteringer
+
+Avsenderen publiserer godkjent rapport-JSON på `loraedge/v4/reports`
+med QoS 1. Mottakeren validerer og lagrer i SQLite før den kvitterer på
+`loraedge/v4/acks/<kvitterings-id>`. Kvitteringen må inneholde samme
+idempotensnøkkel, kontrollsum og kvitterings-ID. Bekreftelsen fra
+Mosquitto alene flytter ikke PDF-en til `prosessed/`. Uten kvittering fra
+rapportmottakeren blir PDF-en liggende i køen. Ved en gjentatt levering
+kvitterer mottakeren for den eksisterende SQLite-raden. Meldinger
+publiseres uten retain.
 
 ## Før produksjonsbruk
 

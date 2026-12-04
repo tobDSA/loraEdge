@@ -64,6 +64,7 @@ STATUS = {
     "error": "PDF-en kunne ikke analyseres. Kontroller filen og prøv igjen.",
     "delivered": "Godkjent og levert til testmottakeren.",
     "already_delivered": "Mottakeren bekreftet at rapporten allerede er registrert.",
+    "rejected": "Testmottakeren avviste rapportdataene.",
     "conflict": "Rapporten har en registrering med annet innhold. Bruk en egen testjournal for en ny skjemaversjon.",
     "unconfirmed": "Ingen gyldig kvittering. Sjekk testmottakeren og prøv igjen.",
 }
@@ -100,7 +101,7 @@ BADGES = {
     "waiting": "Kopieres", "queued": "I kø", "analyzing": "Analyserer",
     "preview": "Klar til kontroll", "review": "Krever gjennomgang",
     "error": "Analysefeil", "sending": "Sender", "delivered": "Levert",
-    "already_delivered": "Allerede mottatt", "conflict": "Konflikt ved levering",
+    "already_delivered": "Allerede mottatt", "conflict": "Konflikt ved levering", "rejected": "Avvist",
     "unconfirmed": "Venter på kvittering", "archive_error": "Kunne ikke flytte",
 }
 
@@ -357,8 +358,8 @@ def serve(path, port, prepare, save, deliver, watch=False):
             job.delivery = None
             record(file, job.review)
             job.updated = datetime.now().strftime("%H:%M:%S")
-            if watch and job.review["status"] in {"delivered", "already_delivered", "conflict"}:
-                job.archive = "failed" if job.review["status"] == "conflict" else "prosessed"
+            if watch and job.review["status"] in {"delivered", "already_delivered", "conflict", "rejected"}:
+                job.archive = "failed" if job.review["status"] in {"conflict", "rejected"} else "prosessed"
         if restart or job is None or job.fingerprint != signature:
             if job and job.analysis:
                 job.analysis.cancel()
@@ -407,7 +408,7 @@ def serve(path, port, prepare, save, deliver, watch=False):
                     notice_style = "bad"
                     reason = next(iter((job.review or {}).get("issues", [])), None)
                     if not reason:
-                        reason = "Konflikt ved levering." if job.review else "PDF-en kunne ikke leses."
+                        reason = STATUS[job.review["status"]] if job.review else "PDF-en kunne ikke leses."
                     notice = f"{file.name} ble flyttet til {moved.parent.name}/{moved.name}. {reason}"
                 remove(index)
                 return None
