@@ -1,0 +1,22 @@
+_KJELLER/
+
+# Lokale filer
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.env
+.env.*
+!.env.example
+.idea/
+.vscode/
+
+# Bygg, avhengigheter og cache
+node_modules/
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+dist/
+build/
+*.log
