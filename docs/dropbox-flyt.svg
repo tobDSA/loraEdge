@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" role="img" aria-labelledby="title desc">
+  <title id="title">Fra innboks til ferdig rapport i dropBox</title>
+  <desc id="desc">Avsenderen oppdager en ferdig kopiert PDF og analyserer én fil om gangen. Brukeren kontrollerer og godkjenner. Etter kvittering flyttes PDF-en til prosessed. Uleselige filer, valideringsstopp og leveringskonflikter flyttes til failed. Midlertidige feil lar PDF-en bli i innboksen.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="14" markerHeight="14" refX="11" refY="7" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M2 2 L11 7 L2 12" fill="none" stroke="#415a6b" stroke-width="2"/>
+    </marker>
+    <style>
+      text { font-family: system-ui, sans-serif; fill: #182f3e }
+      .title { font-size: 41px; font-weight: 700 }
+      .label { font-size: 28px; font-weight: 650 }
+      .body { font-size: 23px }
+      .minor { font-size: 22px; fill: #426070 }
+      .flow,.case { fill: none; stroke: #415a6b; stroke-width: 2.6; marker-end: url(#arrow) }
+      .case { stroke-dasharray: 7 5 }
+      .main { fill: #f2f7fb; stroke: #8daaba; stroke-width: 2 }
+    </style>
+  </defs>
+  <rect width="1440" height="900" fill="#fff"/>
+  <text x="55" y="60" class="title">Filflyten i dropBox</text>
+  <text x="55" y="97" class="minor">Originalen blir i innboksen mens avsenderen analyserer, du kontrollerer og mottakeren kvitterer.</text>
+
+  <!-- Normal flow -->
+  <path class="flow" d="M720 214 V246"/>
+  <path class="flow" d="M720 338 V370"/>
+  <path class="flow" d="M720 474 V506"/>
+  <path class="flow" d="M720 598 V630"/>
+  <path class="flow" d="M720 722 V766"/>
+  <rect class="main" x="445" y="126" width="550" height="88" rx="9"/>
+  <text x="720" y="163" class="label" text-anchor="middle">1. Legg PDF-en i dropBox/</text>
+  <text x="720" y="195" class="body" text-anchor="middle">Fila vises automatisk øverst på skjermen.</text>
+
+  <rect class="main" x="445" y="246" width="550" height="92" rx="9"/>
+  <text x="720" y="284" class="label" text-anchor="middle">2. I kø → Analyserer</text>
+  <text x="720" y="318" class="body" text-anchor="middle">Én fil om gangen. Noen filer bruker Ollama.</text>
+
+  <rect x="445" y="370" width="550" height="104" rx="9" fill="#fff4d9" stroke="#c7a85c" stroke-width="2"/>
+  <text x="720" y="409" class="label" text-anchor="middle">3. Klar til kontroll</text>
+  <text x="720" y="438" class="body" text-anchor="middle">Sammenlign PDF og uttrekk.</text>
+  <text x="720" y="462" class="body" text-anchor="middle">Godkjenn og send fra nettleseren.</text>
+
+  <rect class="main" x="445" y="506" width="550" height="92" rx="9"/>
+  <text x="720" y="544" class="label" text-anchor="middle">4. Sender godkjente data</text>
+  <text x="720" y="578" class="body" text-anchor="middle">Original-PDF-en blir på avsenderen.</text>
+
+  <rect class="main" x="445" y="630" width="550" height="92" rx="9"/>
+  <text x="720" y="668" class="label" text-anchor="middle">5. Mottakeren kvitterer</text>
+  <text x="720" y="702" class="body" text-anchor="middle">Ny eller allerede bekreftet registrering.</text>
+
+  <rect x="445" y="766" width="550" height="90" rx="9" fill="#e6f4e9" stroke="#83aa8e" stroke-width="2"/>
+  <text x="720" y="803" class="label" text-anchor="middle">PDF-en flyttes til prosessed/</text>
+  <text x="720" y="838" class="body" text-anchor="middle">Fila forsvinner fra køen.</text>
+
+  <!-- Definitive failures and retryable interruptions -->
+  <path class="case" d="M445 291 H394 V376 H376"/>
+  <path class="case" d="M445 552 H394 V510 H376"/>
+  <rect x="50" y="349" width="326" height="189" rx="9" fill="#faeded" stroke="#c69b97" stroke-width="2"/>
+  <text x="73" y="389" class="label">Flyttes til failed/</text>
+  <text x="73" y="426" class="body">Uleselig PDF, stopp i kontroll</text>
+  <text x="73" y="456" class="body">eller leveringskonflikt.</text>
+  <text x="73" y="498" class="minor">Fila blir liggende urørt.</text>
+
+  <path class="case" d="M995 291 H1060"/>
+  <rect class="main" x="1060" y="246" width="330" height="127" rx="9"/>
+  <text x="1083" y="284" class="label">Ollama svarer ikke</text>
+  <text x="1083" y="319" class="body">Fila blir i dropBox/.</text>
+  <text x="1083" y="349" class="body">Start Ollama og prøv igjen.</text>
+
+  <path class="case" d="M995 552 H1060"/>
+  <rect class="main" x="1060" y="506" width="330" height="127" rx="9"/>
+  <text x="1083" y="544" class="label">Ingen kvittering</text>
+  <text x="1083" y="579" class="body">Fila blir i dropBox/.</text>
+  <text x="1083" y="609" class="body">Sjekk mottakeren først.</text>
+</svg>

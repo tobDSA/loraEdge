@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object", "additionalProperties": false,
+  "required": ["report_id", "fields"],
+  "properties": {
+    "report_id": {"type": "string", "minLength": 1},
+    "fields": {"type": "array", "minItems": 1, "items": {
+      "type": "object", "additionalProperties": false,
+      "required": ["field", "sample", "raw", "unit", "period", "page", "source", "status"],
+      "properties": {
+        "field": {"const": "cs137"},
+        "sample": {"type": "integer", "minimum": 1},
+        "raw": {"type": "string"},
+        "unit": {"enum": ["Bq/kg", "Bq/kg vv", null]},
+        "period": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+        "page": {"type": "integer", "minimum": 1},
+        "source": {"type": "integer", "minimum": 1},
+        "status": {"enum": ["reported", "missing", "ambiguous"]}
+      }
+    }}
+  }
+}

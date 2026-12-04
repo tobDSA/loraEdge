@@ -16,7 +16,20 @@ node_modules/
 __pycache__/
 *.py[cod]
 .venv/
+venv/
 .pytest_cache/
 dist/
 build/
 *.log
+
+# Lokale kjøringsfiler og journaler, også ved annen LORAEDGE_STATE
+.loraedge/
+run-*.json
+delivery.sqlite
+delivery.sqlite-*
+received.sqlite
+received.sqlite-*
+
+# Bare den syntetiske eksempelmappa skal kunne legges til i Git
+/dropBox/*
+!/dropBox/syntetic/

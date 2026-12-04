@@ -1,0 +1,33 @@
+{
+  "VI_PS_2026_21_135_syntetisk_v031.pdf": {
+    "report_id": "2026-21-135/TX54",
+    "analyte": "Cesium 137",
+    "period": "2026-08-22",
+    "page": 1,
+    "rows": [
+      [1, "178 Bq/kg", 178, "Bq/kg", "="],
+      [2, "495 Bq/kg", 495, "Bq/kg", "="],
+      [3, "61 Bq/kg", 61, "Bq/kg", "="],
+      [4, "47 Bq/kg", 47, "Bq/kg", "="],
+      [5, "41 Bq/kg", 41, "Bq/kg", "="]
+    ]
+  },
+  "708878_syntetisk_v031.pdf": {
+    "report_id": "2025-21-134/TX127",
+    "analyte": "Cesium 137",
+    "period": "2025-08-16",
+    "page": 1,
+    "rows": [
+      [1, "<24 Bq/kg vv", 24, "Bq/kg vv", "<"],
+      [2, "", null, null, null],
+      [3, "<52 Bq/kg vv", 52, "Bq/kg vv", "<"],
+      [4, "<25 Bq/kg vv", 25, "Bq/kg vv", "<"],
+      [5, "", null, null, null],
+      [6, "Ikke analysert", null, null, null],
+      [7, "Ikke analysert", null, null, null],
+      [8, "158 ± 17 Bq/kg vv", 158, "Bq/kg vv", "="],
+      [9, "238 ± 20 Bq/kg vv", 238, "Bq/kg vv", "="],
+      [10, "<21 Bq/kg vv", 21, "Bq/kg vv", "<"]
+    ]
+  }
+}

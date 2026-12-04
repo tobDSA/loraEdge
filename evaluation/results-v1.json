@@ -1,0 +1,408 @@
+{
+  "gemma3:4b": {
+    "708878_syntetisk_v031.pdf": {
+      "correct": 10,
+      "findings": {},
+      "issues": [],
+      "samples": {
+        "1": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "10": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "2": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "3": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "4": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "5": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "6": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "7": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "8": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "9": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        }
+      },
+      "seconds": 27.9,
+      "wrong": 0
+    },
+    "VI_PS_2026_21_135_syntetisk_v031.pdf": {
+      "correct": 5,
+      "findings": {},
+      "issues": [],
+      "samples": {
+        "1": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "2": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "3": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "4": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "5": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        }
+      },
+      "seconds": 18.4,
+      "wrong": 0
+    }
+  },
+  "hf.co/Qwen/Qwen3-4B-GGUF:Q4_K_M": {
+    "708878_syntetisk_v031.pdf": {
+      "correct": 10,
+      "findings": {},
+      "issues": [],
+      "samples": {
+        "1": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "10": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "2": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "3": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "4": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "5": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "6": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "7": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "8": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "9": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        }
+      },
+      "seconds": 74.3,
+      "wrong": 0
+    },
+    "VI_PS_2026_21_135_syntetisk_v031.pdf": {
+      "correct": 5,
+      "findings": {},
+      "issues": [],
+      "samples": {
+        "1": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "2": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "3": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "4": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "5": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        }
+      },
+      "seconds": 13.8,
+      "wrong": 0
+    }
+  },
+  "ministral-3:8b": {
+    "708878_syntetisk_v031.pdf": {
+      "correct": 2,
+      "findings": {
+        "1": [
+          "Prøve, side eller talltekst stemmer ikke med kilden",
+          "Resultatcellen har tvetydig tall, fotnote eller ukjent enhet"
+        ],
+        "10": [
+          "Prøve, side eller talltekst stemmer ikke med kilden",
+          "Resultatcellen har tvetydig tall, fotnote eller ukjent enhet"
+        ],
+        "3": [
+          "Prøve, side eller talltekst stemmer ikke med kilden",
+          "Resultatcellen har tvetydig tall, fotnote eller ukjent enhet"
+        ],
+        "4": [
+          "Prøve, side eller talltekst stemmer ikke med kilden",
+          "Resultatcellen har tvetydig tall, fotnote eller ukjent enhet"
+        ],
+        "6": [
+          "Prøve, side eller talltekst stemmer ikke med kilden"
+        ],
+        "7": [
+          "Prøve, side eller talltekst stemmer ikke med kilden"
+        ],
+        "8": [
+          "Prøve, side eller talltekst stemmer ikke med kilden",
+          "Resultatcellen har tvetydig tall, fotnote eller ukjent enhet"
+        ],
+        "9": [
+          "Prøve, side eller talltekst stemmer ikke med kilden",
+          "Resultatcellen har tvetydig tall, fotnote eller ukjent enhet"
+        ]
+      },
+      "issues": [
+        "Én eller flere rader krever lokal gjennomgang"
+      ],
+      "samples": {
+        "1": {
+          "correct": false,
+          "differences": {
+            "operator": {
+              "actual": null,
+              "expected": "<"
+            },
+            "raw": {
+              "actual": "<24",
+              "expected": "<24 Bq/kg vv"
+            },
+            "value": {
+              "actual": null,
+              "expected": 24
+            }
+          },
+          "review": true
+        },
+        "10": {
+          "correct": false,
+          "differences": {
+            "operator": {
+              "actual": null,
+              "expected": "<"
+            },
+            "raw": {
+              "actual": "<21",
+              "expected": "<21 Bq/kg vv"
+            },
+            "value": {
+              "actual": null,
+              "expected": 21
+            }
+          },
+          "review": true
+        },
+        "2": {
+          "correct": true,
+          "differences": {},
+          "review": true
+        },
+        "3": {
+          "correct": false,
+          "differences": {
+            "operator": {
+              "actual": null,
+              "expected": "<"
+            },
+            "raw": {
+              "actual": "<52",
+              "expected": "<52 Bq/kg vv"
+            },
+            "value": {
+              "actual": null,
+              "expected": 52
+            }
+          },
+          "review": true
+        },
+        "4": {
+          "correct": false,
+          "differences": {
+            "operator": {
+              "actual": null,
+              "expected": "<"
+            },
+            "raw": {
+              "actual": "<25",
+              "expected": "<25 Bq/kg vv"
+            },
+            "value": {
+              "actual": null,
+              "expected": 25
+            }
+          },
+          "review": true
+        },
+        "5": {
+          "correct": true,
+          "differences": {},
+          "review": true
+        },
+        "6": {
+          "correct": false,
+          "differences": {
+            "raw": {
+              "actual": "",
+              "expected": "Ikke analysert"
+            }
+          },
+          "review": true
+        },
+        "7": {
+          "correct": false,
+          "differences": {
+            "raw": {
+              "actual": "",
+              "expected": "Ikke analysert"
+            }
+          },
+          "review": true
+        },
+        "8": {
+          "correct": false,
+          "differences": {
+            "operator": {
+              "actual": null,
+              "expected": "="
+            },
+            "raw": {
+              "actual": "158",
+              "expected": "158 ± 17 Bq/kg vv"
+            },
+            "value": {
+              "actual": null,
+              "expected": 158
+            }
+          },
+          "review": true
+        },
+        "9": {
+          "correct": false,
+          "differences": {
+            "operator": {
+              "actual": null,
+              "expected": "="
+            },
+            "raw": {
+              "actual": "238",
+              "expected": "238 ± 20 Bq/kg vv"
+            },
+            "value": {
+              "actual": null,
+              "expected": 238
+            }
+          },
+          "review": true
+        }
+      },
+      "seconds": 97.6,
+      "wrong": 8
+    },
+    "VI_PS_2026_21_135_syntetisk_v031.pdf": {
+      "correct": 5,
+      "findings": {},
+      "issues": [],
+      "samples": {
+        "1": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "2": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "3": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "4": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        },
+        "5": {
+          "correct": true,
+          "differences": {},
+          "review": false
+        }
+      },
+      "seconds": 37.6,
+      "wrong": 0
+    }
+  }
+}

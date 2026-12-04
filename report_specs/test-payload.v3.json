@@ -1,0 +1,168 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Foreløpig felles testkontrakt for cesiumrapporter",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "report_type",
+    "report_id",
+    "fields",
+    "samples"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 3
+    },
+    "report_type": {
+      "enum": [
+        "ME05_195",
+        "INTERN_CESIUM"
+      ]
+    },
+    "report_id": {
+      "type": "string",
+      "pattern": "^(?:[0-9]{4}-[0-9]+-[0-9]+/TX[0-9]+|P[0-9]+)$"
+    },
+    "fields": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "field",
+          "sample",
+          "value",
+          "unit",
+          "period",
+          "operator",
+          "status"
+        ],
+        "properties": {
+          "field": {
+            "const": "cs137"
+          },
+          "sample": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "unit": {
+            "enum": [
+              "Bq/kg",
+              "Bq/kg vv",
+              null
+            ]
+          },
+          "period": {
+            "type": "string",
+            "format": "date"
+          },
+          "operator": {
+            "enum": [
+              "=",
+              "<",
+              ">",
+              null
+            ]
+          },
+          "status": {
+            "enum": [
+              "reported",
+              "missing"
+            ]
+          },
+          "method": {
+            "type": "string"
+          },
+          "uncertainty": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "accredited": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "if": {
+          "properties": {
+            "status": {
+              "const": "reported"
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "value": {
+              "type": "number"
+            },
+            "unit": {
+              "type": "string"
+            },
+            "operator": {
+              "type": "string"
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "value": {
+              "type": "null"
+            },
+            "unit": {
+              "type": "null"
+            },
+            "operator": {
+              "type": "null"
+            }
+          }
+        }
+      }
+    },
+    "samples": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sample",
+          "label",
+          "material",
+          "note"
+        ],
+        "properties": {
+          "sample": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "material": {
+            "type": "string",
+            "minLength": 1
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    }
+  }
+}
