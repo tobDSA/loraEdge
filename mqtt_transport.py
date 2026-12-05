@@ -108,7 +108,9 @@ def send_report(broker, payload, key, checksum, encode, timeout=20):
         finally:
             client.disconnect()
             client.loop_stop()
-    except (OSError, ValueError, Empty):
+    except OSError:
+        return "broker_unreachable"
+    except (ValueError, Empty):
         return "unconfirmed"
 
 

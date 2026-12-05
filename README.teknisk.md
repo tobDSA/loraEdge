@@ -106,9 +106,9 @@ rapportoppsettet og velge riktig faginstruks.
 
 | Filnavn | Oppsett og grunnlag for uttrekk |
 | --- | --- |
-| [708878_syntetisk_v031.pdf](dropBox/syntetic/708878_syntetisk_v031.pdf)<br>[VI_PS_2026_21_135_syntetisk_v031.pdf](dropBox/syntetic/VI_PS_2026_21_135_syntetisk_v031.pdf) | **Radioaktivitet i fôr og næringsmidler.** Prøvetabell og resultattabell kobles på prøvenummer. Ollama foreslår analytt og resultat for hver rad, og koden sjekker kilden. |
-| [Rapport_P2609482_1_syntetisk_v031.pdf](dropBox/syntetic/Rapport_P2609482_1_syntetisk_v031.pdf)<br>[Rapport_P261107_1_syntetisk_v031.pdf](dropBox/syntetic/Rapport_P261107_1_syntetisk_v031.pdf) | **Intern metode med avsnitt per prøve.** Prøve-ID i avsnittsoverskriften avgrenser prøvetabell og resultat. |
-| [Rapport_P2610835_1_syntetisk_v031.pdf](dropBox/syntetic/Rapport_P2610835_1_syntetisk_v031.pdf) | **Intern metode med samlet serie.** Tabellene avstemmes på antall og radrekkefølge. Jordprøvekommentarer bevares i kilden. Brukeren bekrefter radkoblingen særskilt. Hvis flere analyserader gjør koblingen uentydig, stopper levering. |
+| [708878_syntetisk_layout.pdf](dropBox/syntetic/708878_syntetisk_layout.pdf)<br>[VI_PS_2026_21_135_syntetisk_layout.pdf](dropBox/syntetic/VI_PS_2026_21_135_syntetisk_layout.pdf) | **Radioaktivitet i fôr og næringsmidler.** Tabellene leses fra kolonneplasseringen og kobles på prøvenummer. Ollama foreslår analytt og resultat for hver rad, og koden sjekker kilden. |
+| [Rapport_P2609482_1_syntetisk_layout.pdf](dropBox/syntetic/Rapport_P2609482_1_syntetisk_layout.pdf)<br>[Rapport_P261107_1_syntetisk_layout.pdf](dropBox/syntetic/Rapport_P261107_1_syntetisk_layout.pdf) | **Intern metode med avsnitt per prøve.** Prøve-ID i avsnittsoverskriften avgrenser prøvetabell og resultat. |
+| [Rapport_P2610835_1_syntetisk_layout.pdf](dropBox/syntetic/Rapport_P2610835_1_syntetisk_layout.pdf) | **Intern metode med prøveavsnitt over flere sider.** Prøve-ID står ved hver analysetabell. Jordprøvekommentarer bevares i kilden. |
 
 Alle oppsettene bruker `report_specs/test-payload.v4.json`. Analyttnavnet beholdes fra kilden. Resultater og
 prøver har samme struktur på tvers av oppsettene. Måleusikkerhet fra kilden
@@ -167,9 +167,17 @@ omkjøring på hver maskin. Databasene ligger lokalt på hver sin maskin.
 
 ### Mosquitto på tibstud16
 
-Hvis `nc` melder «Connection refused», sjekk porten på tibstud16 med
-`lsof -nP -iTCP:1883 -sTCP:LISTEN`. Kontroller at Mosquitto lytter på
-Tailscale-adressen og at tilgangen er tillatt fra tibstud14 i tailnettet.
+Hvis `nc` melder «Connection refused», vises **Mosquitto utilgjengelig**
+i avsenderens kø. Sjekk på tibstud16 om Mosquitto kjører og hvilken
+adresse den lytter på. På Ubuntu kan du bruke:
+
+```sh
+systemctl status mosquitto --no-pager
+ss -ltn 'sport = :1883'
+```
+
+Kontroller at Mosquitto lytter på Tailscale-adressen og at tilgangen
+er tillatt fra tibstud14 i tailnettet.
 En Mosquitto-instans som kjører på tibstud14, tar ikke imot på tibstud16.
 
 For et eget testoppsett uten en eksisterende brokerkonfigurasjon kan

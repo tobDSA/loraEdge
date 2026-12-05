@@ -32,7 +32,7 @@ hva som kan sendes videre.
 
 ### Eksempel fra en prøverapport
 
-I [708878_syntetisk_v031.pdf](dropBox/syntetic/708878_syntetisk_v031.pdf) står det `<24 Bq/kg vv` for prøve 1. Prøvelisten sier at materialet er
+I [708878_syntetisk_layout.pdf](dropBox/syntetic/708878_syntetisk_layout.pdf) står det `<24 Bq/kg vv` for prøve 1. Prøvelisten sier at materialet er
 tyttebær og at prøve 1 og 2 er slått sammen. Programmet beholder
 merknaden, og målegrensen blir registrert på prøve 1, der resultatet står.
 
@@ -40,10 +40,10 @@ merknaden, og målegrensen blir registrert på prøve 1, der resultatet står.
 | --- | --- |
 | Prøve og materiale | Prøve 1 · tyttebær |
 | Analytt, det laboratoriet leter etter | Cesium 137 |
-| Uttaksdato | 16.08.2025 |
+| Uttaksdato | 16.05.2030 |
 | Resultat | Mindre enn 24 Bq/kg våtvekt |
 | Kilde | Side 1 · originalteksten `<24 Bq/kg vv` |
-| Rapportreferanse i PDF-en | 2025-21-134/TX127 |
+| Rapportreferanse i PDF-en | DEMO−0005 |
 
 Cesium 137 er et eksempel fra denne filen. Isotopnavnet leses fra
 analysekolonnen i hver PDF, og én prøve kan ha flere analyserader.
@@ -224,6 +224,14 @@ starter avsenderen en ny analyse, og du må kontrollere og godkjenne på nytt.
 Filene flyttes med originalt navn når det er ledig. Ved navnekollisjon får
 den nye filen et nummer i navnet.
 
+### Meldingshistorikk
+
+På en bred skjerm vises PDF-en til venstre, uttrekket i midten og de
+siste 50 meldingene i en smal kolonne til høyre. Historikken viser
+filnavn og tidspunkt. På smale skjermer ligger den under uttrekket. Nye leveringer vises i grønt, duplikater i rødt og feil eller
+manglende kvittering i gult. Meldinger blir liggende når nye kommer til.
+Historikken beholdes ved omstart når du bruker samme `LORAEDGE_STATE`.
+
 ### Hvordan vet mottakeren at rapporten er sendt før?
 
 Testmottakeren lagrer rapportdataene i `received.sqlite`. Når du
@@ -256,8 +264,8 @@ etter at rapportmottakeren har bekreftet lagring.
 De fem PDF-ene ligger i `dropBox/syntetic/`. Kopier en fil til
 `dropBox/` for å teste hele filflyten.
 
-- [708878_syntetisk_v031.pdf](dropBox/syntetic/708878_syntetisk_v031.pdf)
-- [VI_PS_2026_21_135_syntetisk_v031.pdf](dropBox/syntetic/VI_PS_2026_21_135_syntetisk_v031.pdf)
-- [Rapport_P2609482_1_syntetisk_v031.pdf](dropBox/syntetic/Rapport_P2609482_1_syntetisk_v031.pdf)
-- [Rapport_P261107_1_syntetisk_v031.pdf](dropBox/syntetic/Rapport_P261107_1_syntetisk_v031.pdf)
-- [Rapport_P2610835_1_syntetisk_v031.pdf](dropBox/syntetic/Rapport_P2610835_1_syntetisk_v031.pdf)
+- [708878_syntetisk_layout.pdf](dropBox/syntetic/708878_syntetisk_layout.pdf)
+- [VI_PS_2026_21_135_syntetisk_layout.pdf](dropBox/syntetic/VI_PS_2026_21_135_syntetisk_layout.pdf)
+- [Rapport_P2609482_1_syntetisk_layout.pdf](dropBox/syntetic/Rapport_P2609482_1_syntetisk_layout.pdf)
+- [Rapport_P261107_1_syntetisk_layout.pdf](dropBox/syntetic/Rapport_P261107_1_syntetisk_layout.pdf)
+- [Rapport_P2610835_1_syntetisk_layout.pdf](dropBox/syntetic/Rapport_P2610835_1_syntetisk_layout.pdf)

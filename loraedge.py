@@ -78,6 +78,46 @@ def ocr(page):
         ).stdout
 
 
+def read_layout_tables(page):
+    """Les teksttabeller uten cellekanter fra kolonneoverskriftenes plassering."""
+    header_types = (
+        (("Prøvenr.", "Innsenders merking", "Materiale", "Merknad"),
+         ("Prøvenr.", "Innsenders", "Materiale", "Merknad")),
+        (("Prøvenr.", "Analytt", "Resultat", "Måleusikkerhet"),
+         ("Prøvenr.", "Analytt", "Resultat", "Måleusikkerhet")),
+    )
+    lines = page.extract_text_lines(x_tolerance=1)
+    found = []
+    for index, line in enumerate(lines):
+        for headings, anchors in header_types:
+            mandatory = headings[:3]
+            if not line["text"].startswith(" ".join(mandatory)):
+                continue
+            words = {word["text"]: word["x0"] for word in pdfplumber.utils.extract_words(line["chars"], x_tolerance=1)}
+            if not all(anchor in words for anchor in anchors[:3]):
+                continue
+            columns = [words[anchor] - 2 for anchor in anchors if anchor in words]
+            if len(columns) < 3 or columns != sorted(set(columns)):
+                continue
+            table = [list(headings[:len(columns)])]
+            right_edges = columns[1:] + [page.bbox[2]]
+            for row in lines[index + 1:]:
+                if not re.match(r"^\d+\s+", row["text"]):
+                    break
+                cells = [
+                    pdfplumber.utils.extract_text(
+                        [char for char in row["chars"] if left <= char["x0"] < right], x_tolerance=1,
+                    ).strip()
+                    for left, right in zip(columns, right_edges)
+                ]
+                if not re.fullmatch(r"[0-9]+", cells[0]):
+                    break
+                table.append(cells)
+            if len(table) > 1:
+                found.append(table)
+    return found
+
+
 def extract(document):
     pages, candidates, issues = [], [], []
     sample_details = {}
@@ -86,6 +126,8 @@ def extract(document):
             text = page.extract_text(x_tolerance=1) or ""
             tables = page.extract_tables()
             has_method = re.search(r"ME05_195", text, re.I)
+            if has_method and not tables:
+                tables = read_layout_tables(page)
             result_tables = [
                 table for table in tables if table and len(table[0]) >= 3
                 and all(token in (cell or "").lower()
@@ -152,7 +194,10 @@ def extract(document):
     corpus = "\n".join(page["ocr"] or page["text"] for page in pages)
     if not re.search(r"ME05[ _-]195", corpus, re.I):
         issues.append("Metoden ME05_195 mangler")
-    references = set(re.findall(r"Vår\s*ref\.?\s*:\s*([0-9-]+/TX[0-9]+)", corpus, re.I))
+    references = {
+        raw.upper().translate(str.maketrans("−–", "--"))
+        for raw in re.findall(r"Vår\s*ref\.?\s*:\s*([0-9-]+/TX[0-9]+|DEMO[-−–][0-9]+)\b", corpus, re.I)
+    }
     dates = set(re.findall(r"Uttaksdato\s*:\s*([0-9]{2}\.[0-9]{2}\.[0-9]{4})", corpus, re.I))
     counts = set(re.findall(r"Antall\s+prøver\s+mottatt\s*:\s*([0-9]+)", corpus, re.I))
     if len(references) != 1 or len(dates) != 1:
@@ -545,7 +590,8 @@ def main():
             def send(payload):
                 return journal_delivery(payload, broker.destination,
                                         lambda key, checksum: send_report(broker, payload, key, checksum, encode))
-        serve(folder, getattr(args, "port", 8766), lambda path: prepare(path, args.model), save_review, send, watch=watch)
+        serve(folder, getattr(args, "port", 8766), lambda path: prepare(path, args.model), save_review, send,
+              watch=watch, history_file=STATE / "activity.jsonl")
     else:
         return 0 if run(args.pdf, args.model) else 2
 

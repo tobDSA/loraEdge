@@ -1,4 +1,5 @@
 """Lokal kildekontroll og eksplisitt godkjenning på avsendersiden."""
+from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
@@ -20,18 +21,19 @@ body { margin: 0; }
 header { padding: 18px 24px; background: #193543; color: white; }
 header h1 { margin: 0; font-size: 1.35rem; }
 nav { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 24px; background: white; }
-nav a { text-decoration: none; border: 1px solid #b4c7cf; border-radius: 5px; padding: 7px 10px; }
+nav a { max-width: 100%; overflow-wrap: anywhere; text-decoration: none; border: 1px solid #b4c7cf; border-radius: 5px; padding: 7px 10px; }
 nav a small { display: block; margin-top: 3px; color: #415c6b; }
 nav a[aria-current] { background: #e4eff4; border-color: #386984; }
 a { color: #155877; }
 main { padding: 16px 24px; }
-.layout { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(360px, 1.32fr); gap: 16px; align-items: start; }
-.pdf, article { background: white; border: 1px solid #cad8de; border-radius: 7px; min-width: 0; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) clamp(190px, 16vw, 245px); gap: 12px; align-items: start; }
+.layout.with-pdf { grid-template-columns: minmax(0, .95fr) minmax(0, 1.2fr) clamp(190px, 16vw, 245px); }
+.pdf, article, .history { background: white; border: 1px solid #cad8de; border-radius: 7px; min-width: 0; }
 .pdf { position: sticky; top: 12px; padding: 12px; }
 iframe { display: block; width: 100%; height: 74vh; border: 1px solid #c1d0d8; margin-top: 7px; }
 article { padding: 16px; }
 h2, h3 { margin-top: 0; }
-h2 { font-size: 1.25rem; }
+h2 { font-size: 1.25rem; overflow-wrap: anywhere; }
 h3 { font-size: 1rem; }
 .table { overflow: auto; margin-bottom: 16px; }
 table { width: 100%; border-collapse: collapse; font-size: .91rem; }
@@ -43,14 +45,29 @@ td:nth-child(2) { min-width: 7rem; }
 .good { background: #e1f4e7; }
 .info { background: #e4eff4; }
 .timestamp { color: #415c6b; font-size: .9rem; }
-.notice { margin: 10px 24px 0; }
+.history { position: sticky; top: 12px; padding: 10px; font-size: .80rem; }
+.history h2 { margin: 0 0 7px; font-size: .94rem; }
+.history ol { margin: 0; padding: 0; list-style: none; max-height: calc(100vh - 98px); overflow: auto; }
+.history li { padding: 5px 7px; margin-bottom: 5px; border-radius: 4px; overflow-wrap: anywhere; line-height: 1.35; }
+.history time { display: block; margin-bottom: 2px; color: #415c6b; font-size: .74rem; }
 .duplicate { color: #8a2525; background: #fceaea; border: 1px solid #e7b4b4; border-radius: 4px; padding: 10px; }
 .secondary { margin-top: 14px; background: #e4eff4; color: #194359; }
 form label { display: block; margin: 10px 0; }
 button { background: #145b72; color: white; border: 0; border-radius: 5px; padding: 10px 16px; cursor: pointer; font-weight: 600; }
 details { margin-bottom: 14px; }
 pre { overflow: auto; background: #eff5f7; padding: 10px; }
-@media (max-width: 750px) { .layout { grid-template-columns: 1fr; } .pdf { position: static; } iframe { height: 55vh; } }
+@media (max-width: 1080px) {
+  .layout.with-pdf { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); }
+  .history { position: static; grid-column: 1 / -1; }
+  .layout:not(.with-pdf) { grid-template-columns: minmax(0, 1fr); }
+  .history ol { max-height: 13rem; }
+}
+@media (max-width: 750px) {
+  main { padding: 12px; }
+  .layout.with-pdf { grid-template-columns: minmax(0, 1fr); }
+  .pdf { position: static; }
+  iframe { height: 55vh; }
+}
 """
 
 STATUS = {
@@ -66,6 +83,7 @@ STATUS = {
     "already_delivered": "Mottakeren bekreftet at rapporten allerede er registrert.",
     "rejected": "Testmottakeren avviste rapportdataene.",
     "conflict": "Rapporten har en registrering med annet innhold. Bruk en egen testjournal for en ny skjemaversjon.",
+    "broker_unreachable": "Avsenderen fikk ikke kontakt med Mosquitto. Sjekk broker-adressen og MQTT-porten før du prøver igjen.",
     "unconfirmed": "Ingen gyldig kvittering. Sjekk testmottakeren og prøv igjen.",
 }
 
@@ -102,8 +120,52 @@ BADGES = {
     "preview": "Klar til kontroll", "review": "Krever gjennomgang",
     "error": "Analysefeil", "sending": "Sender", "delivered": "Levert",
     "already_delivered": "Allerede mottatt", "conflict": "Konflikt ved levering", "rejected": "Avvist",
-    "unconfirmed": "Venter på kvittering", "archive_error": "Kunne ikke flytte",
+    "broker_unreachable": "Mosquitto utilgjengelig", "unconfirmed": "Venter på kvittering", "archive_error": "Kunne ikke flytte",
 }
+
+
+HISTORY_LIMIT = 50
+
+
+class ActivityHistory:
+    def __init__(self, path=None):
+        self.path = path
+        self.entries = deque(maxlen=HISTORY_LIMIT)
+        if path is None:
+            return
+        try:
+            with path.open(encoding="utf-8") as stream:
+                for line in stream:
+                    try:
+                        timestamp, style, message = json.loads(line)
+                    except (TypeError, ValueError):
+                        continue
+                    if style in ("good", "duplicate", "bad", "info") and all(
+                            isinstance(item, str) for item in (timestamp, message)):
+                        self.entries.appendleft((timestamp, style, message))
+        except FileNotFoundError:
+            pass
+        except OSError as error:
+            print(f"Kunne ikke lese meldingshistorikken: {error}", flush=True)
+
+    def add(self, style, message):
+        entry = (datetime.now().strftime("%d.%m.%Y %H:%M:%S"), style, message)
+        self.entries.appendleft(entry)
+        if self.path is not None:
+            try:
+                self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                fd = os.open(self.path, os.O_APPEND | os.O_CREAT | os.O_WRONLY, 0o600)
+                with os.fdopen(fd, "a", encoding="utf-8") as stream:
+                    stream.write(json.dumps(entry, ensure_ascii=False) + "\n")
+            except OSError as error:
+                print(f"Kunne ikke lagre meldingshistorikken: {error}", flush=True)
+
+    def outcome(self, filename, status):
+        style = "good" if status == "delivered" else "duplicate" if status == "already_delivered" else "bad"
+        label = {"already_delivered": "Allerede registrert", "unconfirmed": "Ingen kvittering"}.get(
+            status, BADGES[status]
+        )
+        self.add(style, f"{label} · {filename}")
 
 
 def move_to_folder(file, destination, document):
@@ -176,7 +238,7 @@ def approval(index, review, token, revision):
     </form>'''
 
 
-def render(index, files, job, token, queue, notice, notice_style=""):
+def render(index, files, job, token, queue, history):
     name = files[index].name if job else "Ingen PDF-er i køen"
     navigation = "".join(
         f'<a href="/report/{i}" {"aria-current=page" if i == index else ""}>{escape(label)}'
@@ -251,21 +313,30 @@ def render(index, files, job, token, queue, notice, notice_style=""):
           <a href="/pdf/{index}" target="_blank" rel="noopener">Åpne original PDF i egen fane</a>
           <iframe name="pdf-view" src="/pdf/{index}" title="Original PDF"></iframe>
         </section>'''
+    activity = "".join(
+        f'<li class="{style}"><time>{escape(timestamp)}</time>{escape(message)}</li>'
+        for timestamp, style, message in history
+    )
     return f'''<!doctype html><html lang="nb"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Kildekontroll – {escape(name)}</title><style>{CSS}</style></head>
     <body><header><h1>Kildekontroll før levering</h1></header>
     <nav id="queue" aria-label="Rapporter">{navigation}</nav>
-    <p id="notice" class="notice {notice_style}" role="status" {'' if notice else 'hidden'}>{escape(notice)}</p>
-    <main{ ' class="layout"' if pdf else ''}>{pdf}<article>
+    <main class="layout{' with-pdf' if pdf else ''}">{pdf}<article>
       <h2>{escape(name)}</h2>{warnings}{content}{rerun}
       <p id="connection" class="bad" hidden>Gjennomgangen mistet kontakt med avsenderen. Venter på ny kontakt.</p>
-    </article></main>
+    </article>
+    <aside class="history" aria-labelledby="history-title">
+      <h2 id="history-title">Historikk</h2>
+      <p id="history-empty" {'hidden' if history else ''}>Ingen meldinger ennå.</p>
+      <ol id="history" aria-live="polite">{activity}</ol>
+    </aside></main>
     <script>
       const index = {json.dumps(index)};
       const current = {json.dumps([job.revision, status] if job else None)};
       let queue = {json.dumps([list(item) for item in queue], ensure_ascii=True).replace("<", chr(92) + "u003c")};
       let navigating = false;
+      let shownHistory;
       for (const form of document.forms) {{
         form.addEventListener("submit", () => {{ navigating = true; }});
       }}
@@ -297,10 +368,20 @@ def render(index, files, job, token, queue, notice, notice_style=""):
               return link;
             }}));
           }}
-          const notice = document.getElementById("notice");
-          if (notice.textContent !== next.notice) notice.textContent = next.notice;
-          notice.className = "notice " + next.notice_style;
-          notice.hidden = next.notice === "";
+          const historyState = JSON.stringify(next.history);
+          if (shownHistory !== historyState) {{
+            shownHistory = historyState;
+            const list = document.getElementById("history");
+            list.replaceChildren(...next.history.map(([timestamp, style, message]) => {{
+              const item = document.createElement("li");
+              item.className = style;
+              const time = document.createElement("time");
+              time.textContent = timestamp;
+              item.append(time, document.createTextNode(message));
+              return item;
+            }}));
+            document.getElementById("history-empty").hidden = next.history.length > 0;
+          }}
         }} catch {{
           document.getElementById("connection").hidden = false;
         }}
@@ -311,7 +392,7 @@ def render(index, files, job, token, queue, notice, notice_style=""):
 
 
 
-def serve(path, port, prepare, save, deliver, watch=False):
+def serve(path, port, prepare, save, deliver, watch=False, history_file=None):
     if watch:
         path.mkdir(parents=True, exist_ok=True)
         folders = {name: path / name for name in ("prosessed", "failed")}
@@ -329,8 +410,7 @@ def serve(path, port, prepare, save, deliver, watch=False):
     cache = {}
     worker = ThreadPoolExecutor(max_workers=1)
     next_index = len(files)
-    notice = ""
-    notice_style = ""
+    history = ActivityHistory(history_file)
     last_scan = 0
 
     def record(file, review):
@@ -344,7 +424,6 @@ def serve(path, port, prepare, save, deliver, watch=False):
         files.pop(index, None)
 
     def refresh_job(index, restart=False):
-        nonlocal notice, notice_style
         file = files[index]
         job = cache.get(index)
         signature = fingerprint(file)
@@ -360,6 +439,8 @@ def serve(path, port, prepare, save, deliver, watch=False):
             job.updated = datetime.now().strftime("%H:%M:%S")
             if watch and job.review["status"] in {"delivered", "already_delivered", "conflict", "rejected"}:
                 job.archive = "failed" if job.review["status"] in {"conflict", "rejected"} else "prosessed"
+            else:
+                history.outcome(file.name, job.review["status"])
         if restart or job is None or job.fingerprint != signature:
             if job and job.analysis:
                 job.analysis.cancel()
@@ -380,8 +461,11 @@ def serve(path, port, prepare, save, deliver, watch=False):
                 if watch:
                     job.archive = "failed"
                     record(file, {"status": "error", "issues": ["PDF-en kunne ikke leses"]})
+                else:
+                    history.outcome(file.name, "error")
             except Exception:
                 job.analysis = None
+                history.outcome(file.name, "error")
             else:
                 if document != job.document or fingerprint(file) != signature:
                     return refresh_job(index, restart=True)
@@ -391,25 +475,30 @@ def serve(path, port, prepare, save, deliver, watch=False):
                 record(file, review)
                 if watch and not review["payload"] and not review.get("retryable"):
                     job.archive = "failed"
+                elif not review["payload"]:
+                    reason = next(iter(review["issues"]), STATUS["review"])
+                    history.add("bad", f"{file.name}: {reason}")
         if job.archive and not job.move_failed:
             try:
                 moved = move_to_folder(file, folders[job.archive], job.document)
             except OSError:
                 job.move_failed = True
+                if job.review and job.review["status"] in {"delivered", "already_delivered", "conflict", "rejected"}:
+                    history.outcome(file.name, job.review["status"])
+                history.outcome(file.name, "archive_error")
             else:
                 if moved is None:
                     return refresh_job(index, restart=True)
                 if job.archive == "prosessed":
                     duplicate = job.review["status"] == "already_delivered"
-                    notice_style = "duplicate" if duplicate else "good"
+                    style = "duplicate" if duplicate else "good"
                     outcome = "Allerede registrert" if duplicate else "Ny rapport levert"
-                    notice = f"{outcome}: {file.name} ble flyttet til {moved.parent.name}/{moved.name}."
+                    history.add(style, f"{outcome} · {moved.name} → {moved.parent.name}/")
                 else:
-                    notice_style = "bad"
                     reason = next(iter((job.review or {}).get("issues", [])), None)
                     if not reason:
                         reason = STATUS[job.review["status"]] if job.review else "PDF-en kunne ikke leses."
-                    notice = f"{file.name} ble flyttet til {moved.parent.name}/{moved.name}. {reason}"
+                    history.add("bad", f"{moved.name} → {moved.parent.name}/. {reason}")
                 remove(index)
                 return None
         return job
@@ -489,7 +578,7 @@ def serve(path, port, prepare, save, deliver, watch=False):
             if route == "status":
                 current = [job.revision, job.status] if job else None
                 return self.reply("application/json", json.dumps({
-                    "current": current, "queue": queue(), "notice": notice, "notice_style": notice_style,
+                    "current": current, "queue": queue(), "history": list(history.entries),
                 }).encode())
             if route == "pdf":
                 if not job or job.document is None:
@@ -497,7 +586,7 @@ def serve(path, port, prepare, save, deliver, watch=False):
                 return self.reply("application/pdf", job.document)
             if index not in files:
                 index = None
-            self.reply("text/html; charset=utf-8", render(index, files, job, token, queue(), notice, notice_style).encode())
+            self.reply("text/html; charset=utf-8", render(index, files, job, token, queue(), history.entries).encode())
 
         def do_POST(self):
             if not self.check_host():
