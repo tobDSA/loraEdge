@@ -26,6 +26,38 @@ Kommandoene for vanlig bruk står i [Oppstart](README.md#oppstart).
 stedet. Analysen starter når filen velges, og originalen flyttes ikke.
 `run PDF` lager en lokal forhåndsvisning.
 
+## Ollama og brannmurgrensen
+
+Ollama kjører på PDF-avsenderen. Modellene ligger allerede på disk i
+`OLLAMA_MODELS`. Selve rapportbehandlingen bruker de lokale modellfilene.
+
+| Kontroll | Hvordan piloten er satt opp |
+| --- | --- |
+| Lokal modelladresse | `OLLAMA_HOST=127.0.0.1:11434` binder Ollama til avsenderen. loraEdge bruker samme adresse som standard. |
+| Skyfunksjoner | `OLLAMA_NO_CLOUD=1` slår av Ollamas skymodeller og nettsøk. |
+| Modellforespørsler | loraEdges HTTP-klient tillater numerisk loopback og bruker verken proxy eller omdirigering. |
+| Originaler og arbeidsdata | PDF, sidetekst, modellinput, rått modellsvar og kjøringsfiler forblir på avsenderen. Brukerskjermen lytter også på loopback. |
+| Levering | Etter validering og eksplisitt godkjenning sendes kun JSON med rapportdata. Kvitteringen styrer arkivering av originalen. |
+
+Eksemplet under [Lokalt oppsett](#lokalt-oppsett) starter Ollama med disse
+innstillingene. Sjekk i oppstartsloggen at det står
+`Ollama cloud disabled: true` og at tjenesten lytter på
+`127.0.0.1:11434`. Kjør `ollama list` for å se at den svarer og finner
+de nedlastede modellene. [Ollamas dokumentasjon om lokal modus](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)
+
+### Nettverksgrensen i drift
+
+For planlagt produksjon settes brannmuren opp til å tillate
+rapportlevering fra avsenderen til avtalt REST-endepunkt over HTTPS,
+med kvittering i retur. Ollama og kontrollskjermen er lokale tjenester
+på avsenderen. Brannmurreglene må settes opp og kontrolleres i
+driftsmiljøet, i tillegg til programinnstillingene som beskrives her.
+
+Den eksisterende HTTP-testen har mottaker på loopback. Alternativet
+[MQTT over Tailscale](#mqtt-over-tailscale) sender godkjente rapportdata
+og kvitteringer over tailnettet. Der brukes tilgang til Mosquitto og
+topic-rettigheter for å avgrense hvem som kan sende og motta.
+
 ## Modulskisse
 
 ![UML-lignende komponentdiagram for lokal PDF-behandling og godkjent levering](docs/modulskisse.svg)
@@ -50,12 +82,19 @@ data for videre bruk. Den lokale piloten kjører `receiver_v2` og SQLite.
 
 ### Språkmodellens rolle
 
-For rapportoppsettet med metodekode `ME05_195` får Ollama [faginstruksen](report_specs/me05_195.v2.md),
-rapportreferanse, uttaksdato og relevante resultatrader med kilde-ID.
-En valgt modell foreslår feltene i [modellskjemaet](report_specs/model.v2.json).
-Koden sammenholder svaret med PDF-uttrekket og normaliserer tallene før
-brukeren får se resultatet. Gemma 3 er standard. Qwen3 og Ministral 3 kan
-velges for nye sammenligninger med `--model`.
+For rapportoppsettet med metodekode `ME05_195` får Ollama
+[faginstruksen](report_specs/me05_195.v2.md) og et uttrekk Python allerede
+har delt inn i rapportreferanse, uttaksdato og resultatrader. Hver rad
+har kilde-ID, side, prøvenummer, analyttnavn og original talltekst.
+Modellen kopierer kildefeltene, foreslår enhet og resultatstatus, og
+returnerer dem etter [modellskjemaet](report_specs/model.v2.json).
+Python validerer og normaliserer tallene. Gemma 3 er standard. Qwen3 og
+Ministral 3 kan velges for sammenligning med `--model`.
+
+`lab_reports.py` pakker rapporter med intern metode ved hjelp av
+prøveoverskrifter og tabellregler. I denne grenen blir Ollama ikke kalt.
+Reglene er felles for flere rapporter, men formatgjenkjenningen er
+tilpasset oppsettene vi har testet.
 
 Original-PDF, sidetekst og modellforespørsler behandles lokalt på
 avsenderen. Mottakeren får den godkjente payloaden etter

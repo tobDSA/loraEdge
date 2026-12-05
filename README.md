@@ -19,12 +19,11 @@ hva som kan sendes videre.
 1. **Programmet finner kildene.** Det henter tekst og tabellrader fra
    PDF-en og tar vare på hvilken side de kommer fra. Prøvenummeret
    knytter en måling til opplysningene om prøven.
-2. **Språkmodellen tolker relevante rader.** I to av pilotrapportene om
-   radioaktivitet i fôr og næringsmidler får modellen resultatradene og
-   en faginstruks. Instruksen sier hvilke opplysninger vi trenger, og
-   hvordan målegrenser og tomme celler skal forstås. Modellen foreslår
-   hvilke kilder som hører til hvilke felt. I de andre rapportoppsettene
-   bruker programmet faste tabellregler.
+2. **Språkmodellen får det programmet allerede har lest ut.** I to av
+   pilotrapportene får modellen de utvalgte resultatradene og en
+   faginstruks. Den returnerer radene i et avtalt format, foreslår
+   enhet og resultatstatus, og kan markere noe som tvetydig. De øvrige
+   pilotrapportene behandles med tabellregler i Python.
 3. **Programmet sjekker forslaget, og du godkjenner.** Programmet sjekker
    at talltekst, prøve, enhet og dato stemmer med kilden. Du sammenligner
    resultatet med PDF-en og godkjenner før noe sendes. Modellen kjører
@@ -64,16 +63,18 @@ rapportdataene og lagrer dem i PostgreSQL. Derfra kan dbt teste datakvaliteten o
 videre bruk. Dette er det planlagte mottaket. Dagens pilot bruker et
 lokalt testmottak med SQLite.
 
-Modellen hjelper med å forstå hva som hører sammen. I tyttebæreksemplet
-knytter den resultatet til riktig prøve, dato og enhet. Programmet
-kontrollerer kilden og sørger for at målegrensen beholdes i de ferdige
-dataene. Du kan sjekke akkurat den raden i PDF-en før du godkjenner.
+I tyttebæreksemplet har Python allerede funnet prøvenummeret,
+analytten, datoen, siden og cellen med `<24 Bq/kg vv` før Ollama
+blir spurt. Modellen returnerer disse opplysningene i avtalt format.
+Programmet sjekker dem mot uttrekket og skiller målegrensen `<` fra
+tallverdien `24`.
 
-Når et nytt rapportoppsett kommer inn, kan vi prøve å tilpasse
-faginstruksen og måle hvor godt modellen gjør jobben mot eksempler som
-en fagperson har kontrollert. Det gir et grunnlag for å avgjøre hvor
-uttrekket kan spare arbeid, og hvilke opplysninger som fortsatt trenger
-særskilt oppfølging.
+Uttrekket bruker felles regler for rapportoppsett. Piloten er derfor
+avhengig av at programmet kjenner igjen oppsettet og finner tabellene.
+Den viser at vi kan få godkjente data fra flere oppsett inn i samme
+mottak. Hvor mye språkmodellen kan bidra på rapportoppsett vi ennå
+ikke kjenner, må måles med rapporter som holdes utenfor arbeidet med
+uttrekksreglene.
 
 ### Hva dette gjør mulig
 
@@ -84,6 +85,27 @@ originalen ved behov. Det kan redusere manuell avskrift og gi fagpersonen
 mer tid til å vurdere avvik og tvetydige resultater. Nye rapportoppsett
 må prøves mot manuelt kontrollerte eksempler før de tas i bruk. Ukjente
 måleenheter eller uavklarte radkoblinger sendes til lokal gjennomgang.
+
+## Datavern og brannmur
+
+**Rapportene analyseres der de ligger.** PDF-en leses på avsenderens
+maskin, og Ollama kjører den nedlastede språkmodellen på samme maskin.
+loraEdge kobler til Ollama på `127.0.0.1:11434`. Oppstarten slår av
+Ollamas skyfunksjoner med `OLLAMA_NO_CLOUD=1`. Original-PDF-en, sidetekst,
+modellforespørselen og det rå modellsvaret blir på avsenderen.
+[Ollama om lokal kjøring og skyfunksjoner](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)
+
+**Du styrer hva som sendes.** Du sammenligner uttrekket med originalen
+og godkjenner. Mottaket får deretter de ferdige rapportdataene i et
+fast format, og avsenderen får en kvittering tilbake.
+
+I det planlagte oppsettet ligger avsenderen og Ollama innenfor
+virksomhetens brannmur. Det er leveringen av godkjente rapportdata og
+kvitteringen tilbake som krysser grensen via REST API over HTTPS.
+Den lokale HTTP-testen foregår på samme maskin. I MQTT-testen går
+godkjente data og kvitteringer mellom tibstud14 og tibstud16 via Tailscale.
+
+[Se hvordan lokal Ollama-drift og brannmurgrensen kontrolleres](README.teknisk.md#ollama-og-brannmurgrensen)
 
 ## Språkmodellene i Ollama
 
@@ -191,16 +213,7 @@ kontrollen og trykk **Godkjenn og send til testmottaker**.
 
 [Åpne detaljskissen i full størrelse](docs/dropbox-flyt.svg)
 
-#### Hvor behandles rapportene?
-
-Ollama kjører språkmodellen på avsenderens maskin. I piloten kobler
-loraEdge til Ollama på en lokal adresse, og oppstartskommandoen slår
-av Ollamas skyfunksjoner. Original-PDF, sidetekst og det modellen får
-tilsendt, blir på avsenderen. Bare godkjente rapportdata går til
-mottaket. I planlagt drift ligger avsenderen og modellkjøringen
-innenfor virksomhetens brannmur. Den eneste flyten over grensen i
-skissene er leveringen av godkjente data og kvitteringen tilbake,
-begge via REST API over HTTPS. Piloten bruker lokal HTTP på localhost.
+[Les hvordan filflyten holder PDF og modellbehandling innenfor brannmurgrensen](#datavern-og-brannmur).
 
 #### Hvorfor kan «Analyserer» stå en stund?
 
