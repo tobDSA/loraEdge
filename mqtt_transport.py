@@ -29,15 +29,28 @@ class Broker:
 
     @property
     def destination(self):
-        return f"mqtt://{self.host.lower()}:{self.port}/{REPORT_TOPIC}"
+        host = self.host.lower()
+        if host == "localhost":
+            host = "127.0.0.1"
+        if ":" in host:
+            host = f"[{host}]"
+        return f"mqtt://{host}:{self.port}/{REPORT_TOPIC}"
 
     def address(self):
         if not 1 <= self.port <= 65535:
             raise ValueError("Ugyldig MQTT-port.")
-        if self.host == "127.0.0.1":
-            return self.host
+        if self.host.lower() == "localhost":
+            return "127.0.0.1"
+        try:
+            literal = ip_address(self.host)
+        except ValueError:
+            literal = None
+        if literal is not None:
+            if str(literal) == "127.0.0.1" or any(literal in network for network in TAILSCALE_NETWORKS):
+                return str(literal)
+            raise ValueError("MQTT-brokeren må bruke en Tailscale-IP eller 127.0.0.1.")
         if not self.host.lower().endswith(".ts.net"):
-            raise ValueError("MQTT-mottaket må ha et Tailscale-navn under .ts.net eller bruke 127.0.0.1.")
+            raise ValueError("Bruk et Tailscale-navn under .ts.net, en Tailscale-IP eller localhost.")
         addresses = socket.getaddrinfo(self.host, self.port, type=socket.SOCK_STREAM)
         for _, _, _, _, address in sorted(addresses, key=lambda item: item[0] != socket.AF_INET):
             ip = ip_address(address[0])

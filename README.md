@@ -6,6 +6,80 @@ til kildesider. Kun eksplisitt godkjente, validerte rapporter går til
 testmottakeren. [Teknisk dokumentasjon](README.teknisk.md) beskriver
 modulene, oppsettet og lagringen.
 
+## Hurtigstart med MQTT
+
+**Macen (tibstud14)** kjører Ollama, gjennomgangen og én Mosquitto-instans
+med to lyttere. Etter godkjenning sender gjennomgangen JSON til Mosquitto
+på `localhost:1883`. Mottakeren kobler seg til samme Mosquitto-instans
+via Macens Tailscale-adresse og abonnerer på rapportene der. PDF og
+analyse blir på Macen.
+
+Kjør kommandoene fra prosjektmappa `loraEdge` på hver maskin. Legg en lokal
+`.env` med testinnstillingene på begge maskinene. Fila er ignorert av Git
+og må derfor legges på mottakermaskinen separat. Kjør `source .env` i hver
+ny terminal som skal starte avsenderen eller mottakeren.
+
+### 1. Start mottakeren på den andre maskinen
+
+Sjekk først at maskinen når Mosquitto på Macen:
+
+```sh
+nc -vz tibstud14.taile118ca.ts.net 1883
+```
+
+Når porttesten lykkes, start mottakeren:
+
+```sh
+source .env
+LORAEDGE_STATE=.loraedge/tailscale-v4 \
+  venv/bin/python loraedge.py receiver-mqtt \
+  --broker tibstud14.taile118ca.ts.net
+```
+
+Vent på «MQTT-mottaker lytter» før du godkjenner den første rapporten.
+
+### 2. Start gjennomgangen på Macen
+
+Med Mosquitto i gang velger du **én** av disse kommandoene:
+
+**Regler**
+
+```sh
+source .env
+LORAEDGE_STATE=.loraedge/tailscale-v4 \
+  venv/bin/python loraedge.py review-mqtt \
+  --broker localhost --extractor rules
+```
+
+**Modell-først**
+
+```sh
+source .env
+LORAEDGE_STATE=.loraedge/tailscale-v4 \
+  venv/bin/python loraedge.py review-mqtt \
+  --broker localhost --extractor model-first
+```
+
+### 3. Bytt til lokal mottaker på Macen
+
+Når den første rapporten er mottatt, stopp fjernmottakeren med **Ctrl+C**.
+La gjennomgangen fortsette. Start den lokale mottakeren i en egen terminal
+på Macen:
+
+```sh
+source .env
+LORAEDGE_STATE=.loraedge/tailscale-v4 \
+  venv/bin/python loraedge.py receiver-mqtt --broker localhost
+```
+
+Vent på «MQTT-mottaker lytter», og godkjenn en annen syntetisk rapport.
+Da kan du kontrollere begge leveransene uten at en tidligere
+leveringskvittering påvirker den andre testen.
+
+[Se oppsett av Mosquitto, tilkobling og passord](README.teknisk.md#mqtt-over-tailscale).
+
+---
+
 ## Fra PDF-rapport til data du kan bruke
 
 En PDF er laget for å leses side for side. Når mange rapporter skal
@@ -19,11 +93,10 @@ hva som kan sendes videre.
 1. **Programmet finner kildene.** Det henter tekst og tabellrader fra
    PDF-en og tar vare på hvilken side de kommer fra. Prøvenummeret
    knytter en måling til opplysningene om prøven.
-2. **Språkmodellen får det programmet allerede har lest ut.** I to av
-   pilotrapportene får modellen de utvalgte resultatradene og en
-   faginstruks. Den returnerer radene i et avtalt format, foreslår
-   enhet og resultatstatus, og kan markere noe som tvetydig. De øvrige
-   pilotrapportene behandles med tabellregler i Python.
+2. **Uttrekket kan følge to spor.** Vanlig oppstart bruker regler
+   for kjente rapportoppsett. Med **Modell-først** får Ollama lese
+   tekst og tabeller og foreslå hvilke opplysninger som hører sammen.
+   De etablerte reglene kan overta hvis forslaget ikke kan bekreftes.
 3. **Programmet sjekker forslaget, og du godkjenner.** Programmet sjekker
    at talltekst, prøve, enhet og dato stemmer med kilden. Du sammenligner
    resultatet med PDF-en og godkjenner før noe sendes. Modellen kjører
@@ -63,18 +136,12 @@ rapportdataene og lagrer dem i PostgreSQL. Derfra kan dbt teste datakvaliteten o
 videre bruk. Dette er det planlagte mottaket. Dagens pilot bruker et
 lokalt testmottak med SQLite.
 
-I tyttebæreksemplet har Python allerede funnet prøvenummeret,
-analytten, datoen, siden og cellen med `<24 Bq/kg vv` før Ollama
-blir spurt. Modellen returnerer disse opplysningene i avtalt format.
-Programmet sjekker dem mot uttrekket og skiller målegrensen `<` fra
-tallverdien `24`.
-
-Uttrekket bruker felles regler for rapportoppsett. Piloten er derfor
-avhengig av at programmet kjenner igjen oppsettet og finner tabellene.
-Den viser at vi kan få godkjente data fra flere oppsett inn i samme
-mottak. Hvor mye språkmodellen kan bidra på rapportoppsett vi ennå
-ikke kjenner, må måles med rapporter som holdes utenfor arbeidet med
-uttrekksreglene.
+Forskjellen ligger i **hvem som finner feltene**. I regelsporet har
+Python allerede funnet prøvenummeret, datoen og cellen med
+`<24 Bq/kg vv` før et eventuelt modellkall. I Modell-først får Ollama
+tekstlinjene og tabellene og må selv foreslå hvilken rad som er en
+prøve, hvor målingen står, og hvilken dato som hører til. Python
+sjekker kildene og bygger de samme rapportfeltene for mottaket.
 
 ### Hva dette gjør mulig
 
@@ -85,6 +152,8 @@ originalen ved behov. Det kan redusere manuell avskrift og gi fagpersonen
 mer tid til å vurdere avvik og tvetydige resultater. Nye rapportoppsett
 må prøves mot manuelt kontrollerte eksempler før de tas i bruk. Ukjente
 måleenheter eller uavklarte radkoblinger sendes til lokal gjennomgang.
+
+---
 
 ## Datavern og brannmur
 
@@ -103,15 +172,18 @@ I det planlagte oppsettet ligger avsenderen og Ollama innenfor
 virksomhetens brannmur. Det er leveringen av godkjente rapportdata og
 kvitteringen tilbake som krysser grensen via REST API over HTTPS.
 Den lokale HTTP-testen foregår på samme maskin. I MQTT-testen går
-godkjente data og kvitteringer mellom tibstud14 og tibstud16 via Tailscale.
+godkjente data og kvitteringer mellom Macen (tibstud14) og valgt mottakermaskin via Tailscale.
 
 [Se hvordan lokal Ollama-drift og brannmurgrensen kontrolleres](README.teknisk.md#ollama-og-brannmurgrensen)
+
+---
 
 ## Språkmodellene i Ollama
 
 Ollama er programmet som kjører språkmodellene på avsenderens maskin.
-loraEdge velger én modell om gangen. Modellen får resultatradene og en
-faginstruks for de rapportoppsettene der vi bruker språktolkning.
+loraEdge velger én modell om gangen. Modellen får en faginstruks og
+enten utvalgte resultatrader eller et bredere tekstutdrag, avhengig av
+uttrekkssporet.
 Programmet kontrollerer deretter svaret mot PDF-en før fagpersonen ser
 uttrekket. Modellvalget endrer ikke hvilke felter mottaket får.
 
@@ -143,19 +215,19 @@ trente modeller lokalt.
 
 Et **token** er en liten del av teksten, for eksempel et ord, en orddel
 eller et tegn. **Kontekstvinduet** er arbeidsplassen for én forespørsel.
-Faginstruksen, resultatradene og svaret bruker plass i samme vindu.
+Faginstruksen, tekstutdraget og svaret bruker plass i samme vindu.
 
-| Modell | Oppgitt kontekstgrense | Innstilling i loraEdge |
+| Modell | Oppgitt kontekstgrense | Regler / Modell-først |
 | --- | --- | ---: |
-| **Gemma 3 4B** | 131 072 tokens, omtalt som 128K. [Google](https://gemma.ai/models/gemma-3/) | 4 096 |
-| **Qwen3 4B** | 32 768 som grunninnstilling og opptil 131 072 med YaRN, en egen innstilling for lengre kontekst. Den lokale GGUF-pakken oppgir 40 960 i pakkens konfigurasjon. [Qwens modellkort](https://huggingface.co/Qwen/Qwen3-4B-GGUF) · [Pakkens Ollama-parametre](https://huggingface.co/Qwen/Qwen3-4B-GGUF/blob/main/params) | 4 096 |
-| **Ministral 3 8B** | 262 144 tokens, omtalt som 256K. [Mistrals modellkort](https://huggingface.co/mistralai/Ministral-3-8B-Instruct-2512) | 4 096 |
+| **Gemma 3 4B** | 131 072 tokens, omtalt som 128K. [Google](https://gemma.ai/models/gemma-3/) | 4 096 / 8 192 |
+| **Qwen3 4B** | 32 768 som grunninnstilling og opptil 131 072 med YaRN, en egen innstilling for lengre kontekst. Den lokale GGUF-pakken oppgir 40 960 i pakkens konfigurasjon. [Qwens modellkort](https://huggingface.co/Qwen/Qwen3-4B-GGUF) · [Pakkens Ollama-parametre](https://huggingface.co/Qwen/Qwen3-4B-GGUF/blob/main/params) | 4 096 / 8 192 |
+| **Ministral 3 8B** | 262 144 tokens, omtalt som 256K. [Mistrals modellkort](https://huggingface.co/mistralai/Ministral-3-8B-Instruct-2512) | 4 096 / 8 192 |
 
-På vår **MacBook Air med Apple M4 og 16 GB delt minne** ber loraEdge
-Ollama om et vindu på **4 096 tokens** per kjøring. Programmet setter
-også en øvre grense på **2 500 genererte tokens** for svaret, innenfor
-plassen som er tilgjengelig i konteksten. Derfor sender vi de relevante
-resultatradene sammen med faginstruksen.
+På vår **MacBook Air med Apple M4 og 16 GB delt minne** bruker det
+avgrensede modellkallet i regelsporet **4 096 konteksttokens** med en
+øvre grense på **2 500 genererte tokens**. Modell-først bruker
+**8 192 konteksttokens** og kan generere opptil **3 600 tokens**.
+Instruks, tekst og svar må få plass i samme vindu.
 
 Et lengre vindu krever mer arbeidsminne i tillegg til plassen som trengs
 for selve modellen. I Ollama er de dokumenterte standardene 4K ved
@@ -189,25 +261,87 @@ Kjør `ollama list` for å se hva den lokale serveren kan kjøre.
 
 ## Oppstart
 
-Kjør kommandoene fra prosjektmappa `loraEdge`. Hvis Python-miljøet eller
-Ollama må startes eller settes opp, se [teknisk oppsett](README.teknisk.md#lokalt-oppsett).
+Kjør kommandoene fra prosjektmappa `loraEdge`. Se
+[teknisk oppsett](README.teknisk.md#lokalt-oppsett) hvis Python-miljøet
+eller Ollama må settes opp.
+
+### Velg uttrekksspor
+
+| Spor | Hva skjer |
+| --- | --- |
+| **Regler** · standard | Python finner opplysningene med etablerte regler for kjente rapportoppsett. Noen av dem bruker et avgrenset Ollama-kall etter at feltene er funnet. |
+| **Modell-først** · utprøving | Ollama får mer av PDF-teksten og foreslår feltene med kildehenvisninger. Hvis kontrollen stopper forslaget, prøver programmet reglene. |
+
+`--extractor` velger uttrekkssporet. Du velger også hvordan du vil
+sende rapporten. `review` bruker lokal HTTP, mens `review-mqtt`
+sender via Mosquitto over Tailscale. Begge uttrekkssporene kan brukes
+med begge transportene. Mottakeren bruker samme rapportformat.
+
+### Lokal test med HTTP
+
+Start testmottakeren i én terminal:
 
 ```sh
-# Terminal 1: testmottaker
 LORAEDGE_STATE=.loraedge/gjennomgang-v4 venv/bin/python loraedge.py receiver_v2
-
-# Terminal 2: gjennomgang på avsenderen
-LORAEDGE_STATE=.loraedge/gjennomgang-v4 venv/bin/python loraedge.py review
 ```
 
-Åpne [gjennomgangen på localhost](http://127.0.0.1:8766/) og legg en PDF
-direkte i `dropBox/`. Avsenderen oppdager nye filer og analyserer dem
-automatisk én om gangen. Hvis flere PDF-er ligger i køen, vises de
-side om side øverst. Velg en fil med status **Klar til kontroll**.
-Sammenlign prøver, tall, enheter og datoer med originalen, merk av
-kontrollen og trykk **Godkjenn og send til testmottaker**.
+La mottakeren stå åpen. Velg **én** av disse kommandoene i en annen
+terminal:
 
-### Filflyten i dropBox
+**Regler**
+
+```sh
+LORAEDGE_STATE=.loraedge/gjennomgang-v4 \
+  venv/bin/python loraedge.py review --extractor rules
+```
+
+**Modell-først**
+
+```sh
+LORAEDGE_STATE=.loraedge/gjennomgang-v4 \
+  venv/bin/python loraedge.py review --extractor model-first
+```
+
+[Se hurtigstarten for MQTT](#hurtigstart-med-mqtt).
+
+### Bruk gjennomgangen
+
+`LORAEDGE_STATE` velger den lokale testjournalen. Behold samme verdi ved
+omstart hvis du vil beholde historikken. Stopp avsenderen med **Ctrl+C**
+før du bytter uttrekksspor. Mottakeren kan fortsette å kjøre.
+
+Åpne [gjennomgangen på avsenderen](http://127.0.0.1:8766/) og legg en PDF
+direkte i `dropBox/`. Velg en fil med status «Klar til kontroll».
+Sammenlign uttrekket med originalen, merk av kontrollen og trykk
+«Godkjenn og send til testmottaker».
+
+Skjermen viser «Modell-først» når programmet godtar modelluttrekket.
+«Regler etter modellforsøk» betyr at reglene overtok, med en forklaring
+på hvorfor. For et modelluttrekk bekrefter du også at alle relevante
+rader er med før sending.
+
+---
+
+## Videre arbeid med fritekst
+
+[Prioritert arbeidsliste for rapportgjenkjenning](README.arbeid_videre.md)
+
+Vi beholder regelsporet for de kjente rapportene. Videre vil vi teste
+Ollama som analysehjelp for **prøvenavn, innsenders merking, beskrivelser,
+merknader og annen fritekst** som kan stå ulike steder i PDF-en. Målet
+er at modellen kan foreslå hva teksten betyr, hvilken prøve den
+tilhører og hvor opplysningen står.
+
+Den nye modellen for uttrekk gjør allerede et første forsøk på å finne
+prøver og felt i teksten. Den bredere tolkningen av fritekst er neste
+utprøving. Programmet skal fortsatt kontrollere tall, enheter og
+kildehenvisninger, og fagpersonen godkjenner resultatet. Vi tester nye
+oppsett mot et manuelt kontrollert fasitsett før vi avgjør om de bør
+bruke modellsporet fast eller få egne regler.
+
+---
+
+## Filflyten i dropBox
 
 ![Flytskjema for PDF-kø, godkjenning, kvittering og flytting i dropBox](docs/dropbox-flyt.svg)
 
@@ -215,15 +349,17 @@ kontrollen og trykk **Godkjenn og send til testmottaker**.
 
 [Les hvordan filflyten holder PDF og modellbehandling innenfor brannmurgrensen](#datavern-og-brannmur).
 
-#### Hvorfor kan «Analyserer» stå en stund?
+### Hvorfor kan «Analyserer» stå en stund?
 
 Nettleseren sjekker status hvert sekund. Avsenderen analyserer én PDF om
 gangen, så andre filer kan vise **I kø** mens de venter. Rapportene som
 bruker språkmodellen, kan bruke lengre tid fordi Ollama må laste modellen
 og deretter tolke resultatradene. Ollama-serveren kan stå klar i bakgrunnen
 selv om selve modellen er frigjort fra minnet mellom rapportene.
-Rapporter med faste tabellregler går vanligvis raskere. Når resultatet
-er klart, oppdateres siden automatisk til **Klar til kontroll**.
+I Modell-først får modellen mer tekst og må selv lete etter feltene.
+Hvis forslaget stoppes, kommer regeluttrekket i tillegg. Det kan derfor
+ta lengre tid enn vanlig oppstart. Når resultatet er klart, oppdateres
+siden automatisk til **Klar til kontroll**.
 
 | Mappe | Hva skjer med filen? |
 | --- | --- |
@@ -262,15 +398,7 @@ Vanlig omstart bevarer journalen. Bruk samme verdi for `LORAEDGE_STATE`
 når du vil fortsette i samme testjournal. En annen mappe gir et eget
 mottak med sin egen historikk. Se [hvordan lagringen virker](README.teknisk.md#lagring-og-duplikater).
 
-## Alternativ test over Tailscale
-
-I MQTT-testen kjører avsenderens gjennomgang på **tibstud14**, og
-Mosquitto og rapportmottakeren kjører på **tibstud16**. Åpne
-gjennomgangen på localhost på tibstud14. Godkjent JSON sendes gjennom
-Tailscale, mens original-PDF-en blir på avsenderen. PDF-en flyttes
-etter at rapportmottakeren har bekreftet lagring.
-
-[Oppsett og kommandoer for begge maskinene](README.teknisk.md#mqtt-over-tailscale)
+---
 
 ## Eksempelfiler
 

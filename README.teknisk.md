@@ -21,10 +21,28 @@ OLLAMA_HOST=127.0.0.1:11434 OLLAMA_NO_CLOUD=1 OLLAMA_NOPRUNE=1 \
   OLLAMA_MODELS="$PWD/../huggingFace/huggingFace01/models" ollama serve
 ```
 
-Kommandoene for vanlig bruk står i [Oppstart](README.md#oppstart).
+### Avsenderen ved lokal HTTP-test
+
+Start `receiver_v2` i en egen terminal, som vist under
+[Lokal test med HTTP](README.md#lokal-test-med-http). Velg så én
+avsenderkommando:
+
+```sh
+# Regler for kjente rapportoppsett
+LORAEDGE_STATE=.loraedge/gjennomgang-v4 \
+  venv/bin/python loraedge.py review --extractor rules
+
+# La Ollama finne feltene først
+LORAEDGE_STATE=.loraedge/gjennomgang-v4 \
+  venv/bin/python loraedge.py review --extractor model-first
+```
+
 `venv/bin/python loraedge.py review dropBox/syntetic` åpner testfilene på
 stedet. Analysen starter når filen velges, og originalen flyttes ikke.
-`run PDF` lager en lokal forhåndsvisning.
+`run PDF` lager en lokal forhåndsvisning. Se også
+[uttrekkssporene](#uttrekk-med-regler-eller-modell-først).
+
+---
 
 ## Ollama og brannmurgrensen
 
@@ -57,6 +75,8 @@ Den eksisterende HTTP-testen har mottaker på loopback. Alternativet
 [MQTT over Tailscale](#mqtt-over-tailscale) sender godkjente rapportdata
 og kvitteringer over tailnettet. Der brukes tilgang til Mosquitto og
 topic-rettigheter for å avgrense hvem som kan sende og motta.
+
+---
 
 ## Modulskisse
 
@@ -100,6 +120,8 @@ Original-PDF, sidetekst og modellforespørsler behandles lokalt på
 avsenderen. Mottakeren får den godkjente payloaden etter
 [det felles testskjemaet](report_specs/test-payload.v4.json).
 
+---
+
 ## Lagring og duplikater
 
 `LORAEDGE_STATE` styrer hvor hver prosess lagrer data. Standardmappa er
@@ -128,6 +150,41 @@ Kun en kvittering med samme nøkkel gir bekreftet levering og flytting til
 `prosessed/`. Hvis kvitteringen mangler, blir PDF-en i køen. Omstart
 bevarer duplikathistorikken så lenge den samme databasen brukes.
 Ny tilstandsmappe gir en ny database og egen historikk.
+
+---
+
+## Uttrekk med regler eller Modell-først
+
+[Prioritert arbeidsliste for rapportgjenkjenning](README.arbeid_videre.md)
+
+`run`, `review` og `review-mqtt` tar `--extractor model-first`.
+Standard er `rules`, som beholder de etablerte uttrekksreglene.
+Begge alternativene bruker samme godkjenningsflyt og v4-kontrakt for
+HTTP og MQTT. [model_first.py](model_first.py) sender nummererte tekstlinjer og
+eventuelle tabeller lokalt til Ollama før feltvalg, med en
+[felles faginstruks](report_specs/model-first.v1.md). Ved ugyldig svar
+eller usikker kildekobling prøves de etablerte reglene. De kjente
+ME05_195-reglene kan fortsatt bruke sitt eget, smalere modellkall.
+Forsøket og årsaken til regelreserve lagres i den lokale kjøringsfilen.
+
+Koden sjekker at prøver, datoer, analyttnavn, talltekst, enheter og
+målegrenser kan gjenfinnes i PDF-en. Den sjekker også at mulige
+resultatlinjer med aktivitetsenhet er med. Brukeren kontrollerer at
+uttrekket er komplett. Mottakeren bruker fortsatt v4-skjemaet.
+
+Første variant tar ett modellkall med 8 192 konteksttokens og sender
+høyst 12 000 tegn med dokumentdata. Større dokumenter og layout med
+flere måleresultater på samme linje går videre til regelsporet. Dette
+sporet krever lesbar PDF-tekst og en rapportreferanse som v4-skjemaet
+godtar. Det avgrensede modellkallet i regelsporet bruker 4 096
+konteksttokens. Modell-først ser et bredere tekstutdrag, og regelreserve
+kan gi en ekstra kjøring.
+
+Videre skal vi teste modellens forslag for navn, merking, beskrivelser
+og fritekst med kildehenvisning. Skillet mellom modellens forslag,
+validering i Python og fagpersonens godkjenning gjelder også disse
+feltene. Rapportoppsett som holdes utenfor utviklingen av reglene,
+brukes til å måle hva modellsporet tilfører.
 
 ## Rapportoppsett
 
@@ -169,55 +226,66 @@ annet fordi OCR kan feiltolke målegrenser eller flytte verdier mellom
 kolonner. Prøvenumre avstemmes mot antall mottatte prøver. Resultatene
 leveres samlet etter validering av hele rapporten.
 
+---
+
 ## MQTT over Tailscale
 
-| Maskin | Rolle |
-| --- | --- |
-| `tibstud14.taile118ca.ts.net` | Avsender. Kjører lokal PDF-analyse, Ollama og nettlesergjennomgangen. |
-| `tibstud16.taile118ca.ts.net` | Mottak. Kjører Mosquitto på port 1883 og `receiver-mqtt`, som lagrer i SQLite. |
+Macen (tibstud14) kjører lokal PDF-analyse, Ollama, gjennomgang og
+Mosquitto. En valgfri maskin i tailnettet kjører `receiver-mqtt`, som
+abonnerer på Mosquitto på Macen og lagrer rapportene i sin lokale SQLite.
+Mottakermaskinen trenger Python-miljøet fra `requirements.txt`.
 
-På begge maskiner, fra prosjektmappa, oppdater miljøet med
-`venv/bin/python -m pip install -r requirements.txt`. Sett
-`LORAEDGE_MQTT_USERNAME` og `LORAEDGE_MQTT_PASSWORD` i hver terminal
-dersom brokeren bruker passord. Bruk avsenderkontoen på tibstud14 og
-mottakerkontoen på tibstud16.
+Testinnloggingen ligger i en lokal `.env` som Git ignorerer. Bruk
+`export` for `LORAEDGE_MQTT_USERNAME`, `LORAEDGE_MQTT_PASSWORD` og
+`LORAEDGE_MQTT_PORT` i fila. Kontoen må finnes i Mosquitto og ha
+rettighetene prosessen trenger. Kjør `source .env` i hver ny terminal
+før oppstart.
 
-**På tibstud16**, med Mosquitto i gang:
+### Start avsenderen på Macen
 
-```sh
-LORAEDGE_STATE=.loraedge/tailscale-v4 venv/bin/python loraedge.py receiver-mqtt
-```
-
-Denne kommandoen kobler mottakeren til Mosquitto på `127.0.0.1:1883`.
-Vent på meldingen «MQTT-mottaker lytter».
-
-**På tibstud14**:
+Velg én av kommandoene. Begge publiserer til `localhost:1883`.
+Samme Mosquitto-instans leverer meldingen til abonnenten som kobler
+seg til via Macens Tailscale-adresse.
 
 ```sh
-nc -vz tibstud16.taile118ca.ts.net 1883
-LORAEDGE_STATE=.loraedge/tailscale-v4 venv/bin/python loraedge.py review-mqtt
+source .env
+LORAEDGE_STATE=.loraedge/tailscale-v4 \
+  venv/bin/python loraedge.py review-mqtt \
+  --broker localhost --extractor rules
 ```
-
-Åpne [gjennomgangen](http://127.0.0.1:8766/) i nettleseren på tibstud14.
-Hvis den lokale HTTP-gjennomgangen allerede kjører på samme port, stopp
-den først eller start `review-mqtt --port 8767` og åpne den porten.
-Godkjenn en syntetisk rapport som vanlig. Bruk samme tilstandsmappe ved
-omkjøring på hver maskin. Databasene ligger lokalt på hver sin maskin.
-
-### Mosquitto på tibstud16
-
-Hvis `nc` melder «Connection refused», vises **Mosquitto utilgjengelig**
-i avsenderens kø. Sjekk på tibstud16 om Mosquitto kjører og hvilken
-adresse den lytter på. På Ubuntu kan du bruke:
 
 ```sh
-systemctl status mosquitto --no-pager
-ss -ltn 'sport = :1883'
+source .env
+LORAEDGE_STATE=.loraedge/tailscale-v4 \
+  venv/bin/python loraedge.py review-mqtt \
+  --broker localhost --extractor model-first
 ```
 
-Kontroller at Mosquitto lytter på Tailscale-adressen og at tilgangen
-er tillatt fra tibstud14 i tailnettet.
-En Mosquitto-instans som kjører på tibstud14, tar ikke imot på tibstud16.
+Åpne [gjennomgangen på Macen](http://127.0.0.1:8766/). Hvis porten
+allerede er i bruk, stopp den gamle gjennomgangen eller velg `--port 8767`.
+
+### Start mottakeren på valgt maskin
+
+```sh
+nc -vz tibstud14.taile118ca.ts.net 1883
+source .env
+LORAEDGE_STATE=.loraedge/tailscale-v4 \
+  venv/bin/python loraedge.py receiver-mqtt \
+  --broker tibstud14.taile118ca.ts.net
+```
+
+For lokal test på Macen, bruk `--broker localhost`. Vent på meldingen
+«MQTT-mottaker lytter» før du godkjenner rapporten. Kjør én
+rapportmottaker om gangen. Hver abonnent kan ellers motta og lagre samme
+rapport. Ved bytte av maskin følger verken SQLite-journalen eller
+historikken over tidligere mottak automatisk med.
+
+### Mosquitto på Macen
+
+Sjekk lytterne med `lsof -nP -iTCP:1883 -sTCP:LISTEN`. For lokal test
+holder det at Mosquitto lytter på `127.0.0.1:1883`. For fjernmottak må
+Macens Tailscale-adresse også lytte på port 1883, og mottakermaskinen
+må ha tilgang til porten i tailnettet.
 
 For et eget testoppsett uten en eksisterende brokerkonfigurasjon kan
 Mosquitto bruke to lyttere, én for den lokale mottakeren og én på
@@ -248,10 +316,14 @@ EOF
 test -n "$tail_ip" && mosquitto -c .loraedge/mqtt/mosquitto.conf
 ```
 
+Sett `LORAEDGE_MQTT_USERNAME` og `LORAEDGE_MQTT_PASSWORD` i terminalene
+som starter avsender og mottaker dersom brokeren krever passord. Bruk
+hver sin konto. En Mosquitto-instans som allerede bruker port 1883 må
+konfigureres eller stoppes før du starter dette separate testoppsettet.
+
 Bruk `--broker` eller `LORAEDGE_MQTT_HOST` for å overstyre broker-adressen,
-og `--mqtt-port` eller `LORAEDGE_MQTT_PORT` for porten. Fjernforbindelser
-bruker et Tailscale-navn under `.ts.net` som må slå opp til en
-Tailscale-adresse. MQTT går over den krypterte Tailscale-forbindelsen
+og `--mqtt-port` eller `LORAEDGE_MQTT_PORT` for porten. Fjernforbindelser bruker en Tailscale-IP eller et navn under
+`.ts.net` som slår opp til en Tailscale-adresse. MQTT går over den krypterte Tailscale-forbindelsen
 mellom maskinene. Den lokale forbindelsen til brokeren bruker loopback.
 [Konfigurasjon for Mosquitto](https://mosquitto.org/man/mosquitto-conf-5.html)
 
@@ -266,6 +338,8 @@ rapportmottakeren blir PDF-en liggende i køen. Ved en gjentatt levering
 kvitterer mottakeren for den eksisterende SQLite-raden. Meldinger
 publiseres uten retain.
 
+---
+
 ## Før produksjonsbruk
 
 Bekreft felt, enheter, håndtering av målegrenser, manglende resultater,
@@ -275,6 +349,8 @@ for retry og idempotens. Avklar om og hvordan OCR-uttrekk skal godkjennes
 manuelt, og krav til lagring og sletting av sensitive lokale kjøringsfiler.
 `report_specs/test-payload.v4.json` er den foreløpige testkontrakten.
 Testmottakeren kan også lese v1, v2 og v3.
+
+---
 
 ## Fasit og modeller
 

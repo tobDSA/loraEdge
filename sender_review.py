@@ -285,9 +285,13 @@ def render(index, files, job, token, queue, history):
     style = "good" if status in {"preview", "delivered"} else (
         "duplicate" if status == "already_delivered" else "info" if status in BUSY else "bad"
     )
+    extraction = ""
+    if review.get("extraction_path"):
+        issue = f" · {escape(review['model_first_issue'])}" if review.get("model_first_issue") else ""
+        extraction = f'<p class="timestamp">{escape(review["extraction_path"])}{issue}</p>'
     timestamp = f'<p class="timestamp">Sist oppdatert {job.updated}</p>' if job and job.updated else ""
     message = STATUS[status] if job else "Legg en PDF i dropBox-mappa. Nye filer vises automatisk."
-    warnings = f'<p class="{style if job else "info"}" role="status">{message}</p>{timestamp}{warnings}'
+    warnings = f'<p class="{style if job else "info"}" role="status">{message}</p>{timestamp}{extraction}{warnings}'
     rerun = ""
     if job and status not in BUSY:
         action = "archive" if job.move_failed else "reanalyze"
@@ -476,7 +480,7 @@ def serve(path, port, prepare, save, deliver, watch=False, history_file=None):
                 if watch and not review["payload"] and not review.get("retryable"):
                     job.archive = "failed"
                 elif not review["payload"]:
-                    reason = next(iter(review["issues"]), STATUS["review"])
+                    reason = review.get("model_first_issue") or next(iter(review["issues"]), STATUS["review"])
                     history.add("bad", f"{file.name}: {reason}")
         if job.archive and not job.move_failed:
             try:
@@ -495,7 +499,7 @@ def serve(path, port, prepare, save, deliver, watch=False, history_file=None):
                     outcome = "Allerede registrert" if duplicate else "Ny rapport levert"
                     history.add(style, f"{outcome} · {moved.name} → {moved.parent.name}/")
                 else:
-                    reason = next(iter((job.review or {}).get("issues", [])), None)
+                    reason = (job.review or {}).get("model_first_issue") or next(iter((job.review or {}).get("issues", [])), None)
                     if not reason:
                         reason = STATUS[job.review["status"]] if job.review else "PDF-en kunne ikke leses."
                     history.add("bad", f"{moved.name} → {moved.parent.name}/. {reason}")

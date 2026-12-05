@@ -56,13 +56,13 @@
   <use href="#component" x="424" y="471"/>
   <text x="285" y="492" class="type" text-anchor="middle">«språkmodell»</text>
   <text x="285" y="525" class="name" text-anchor="middle">Gemma 3 via lokal Ollama</text>
-  <text x="285" y="557" class="body" text-anchor="middle">Radioaktivitet i fôr og mat</text>
+  <text x="285" y="557" class="body" text-anchor="middle">Utvalgte rader eller modell-først</text>
 
   <rect class="node" x="534" y="456" width="356" height="126"/>
   <use href="#component" x="842" y="471"/>
   <text x="712" y="492" class="type" text-anchor="middle">«regelbasert uttrekk»</text>
   <text x="712" y="525" class="name" text-anchor="middle">lab_reports.py</text>
-  <text x="712" y="557" class="body" text-anchor="middle">Rapporter med intern metode</text>
+  <text x="712" y="557" class="body" text-anchor="middle">Faste regler for intern metode</text>
 
   <path class="flow" d="M890 368 H924 V607 H495 V629"/>
   <rect class="node" x="100" y="629" width="790" height="99"/>

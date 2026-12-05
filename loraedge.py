@@ -380,8 +380,7 @@ def deliver(payload):
     return journal_delivery(payload, url, send)
 
 
-def prepare(path, model):
-    document = path.read_bytes()
+def prepare_rules(document, model):
     pages, candidates, metadata, issues = extract(BytesIO(document))
     payload, findings, normalized, result, check = None, {}, {}, None, None
     retryable = False
@@ -417,6 +416,39 @@ def prepare(path, model):
         "draft": payload, "sources": candidates, "pages": pages, "sample_sources": metadata["sample_details"],
         "model_result": result, "normalized": normalized,
     }
+    return review
+
+
+def prepare(path, model, extractor="rules"):
+    document = path.read_bytes()
+    if extractor == "rules":
+        return document, prepare_rules(document, model)
+    from model_first import prepare as propose
+
+    url = os.environ.get("LORAEDGE_OLLAMA", "http://127.0.0.1:11434").rstrip("/") + "/api/chat"
+    unavailable = False
+    try:
+        proposed, issue, raw = propose(
+            document, model, lambda request: rpc(url, request, timeout=120), schema_errors, normalize,
+            (SPECS / "model-first.v1.md").read_text(),
+        )
+    except (URLError, TimeoutError):
+        unavailable = True
+        proposed, issue, raw = None, "Ollama svarte ikke i modell-først-sporet.", None
+    if proposed:
+        errors = schema_errors(PAYLOAD_SCHEMA_V4, proposed["payload"])
+        if not errors:
+            proposed["input_sha256"] = digest(document)
+            return document, proposed
+        issue = "Felles mottakerskjema avviste utkastet: " + ", ".join(errors)
+
+    review = prepare_rules(document, model)
+    review["extraction_path"] = "Regler etter modellforsøk"
+    review["model_first_issue"] = issue
+    review["model_first_result"] = raw
+    review["model_first_model"] = model
+    if unavailable and not review["payload"]:
+        review["retryable"] = True
     return document, review
 
 
@@ -427,10 +459,13 @@ def save_review(review):
     return output.name
 
 
-def run(path, model):
-    _, review = prepare(path, model)
-    print(json.dumps({"status": review["status"], "result": save_review(review),
-                      "payload": review["payload"]}, ensure_ascii=False))
+def run(path, model, extractor="rules"):
+    _, review = prepare(path, model, extractor)
+    output = {"status": review["status"], "result": save_review(review), "payload": review["payload"]}
+    for key in ("extraction_path", "model_first_issue"):
+        if key in review:
+            output[key] = review[key]
+    print(json.dumps(output, ensure_ascii=False))
     return review["status"] == "preview"
 
 
@@ -548,6 +583,7 @@ def main():
     process = commands.add_parser("run")
     process.add_argument("pdf", type=Path)
     process.add_argument("--model", default=os.environ.get("LORAEDGE_MODEL", "gemma3:4b"))
+    process.add_argument("--extractor", choices=("rules", "model-first"), default="rules")
     process.add_argument("--send-test", action="store_true", help="Åpner lokal gjennomgang før testlevering")
     for name, help_text in (("review", "Lokal gjennomgang med HTTP-testlevering"),
                             ("review-mqtt", "Lokal gjennomgang med MQTT-levering over Tailscale")):
@@ -556,9 +592,10 @@ def main():
         review.add_argument("--inbox", type=Path, default=ROOT / "dropBox", help="Mappe for PDF-er som skal behandles")
         review.add_argument("--model", default=os.environ.get("LORAEDGE_MODEL", "gemma3:4b"))
         review.add_argument("--port", type=int, default=8766)
+        review.add_argument("--extractor", choices=("rules", "model-first"), default="rules")
     receive_mqtt = commands.add_parser("receiver-mqtt", help="Motta rapporter fra Mosquitto")
-    for command, default_host in ((review, "tibstud16.taile118ca.ts.net"), (receive_mqtt, "127.0.0.1")):
-        command.add_argument("--broker", default=os.environ.get("LORAEDGE_MQTT_HOST", default_host))
+    for command in (review, receive_mqtt):
+        command.add_argument("--broker", default=os.environ.get("LORAEDGE_MQTT_HOST", "127.0.0.1"))
         command.add_argument("--mqtt-port", type=int, default=int(os.environ.get("LORAEDGE_MQTT_PORT", "1883")))
     for name, handler in (("receiver", Receiver), ("receiver_v2", ReceiverV2)):
         receiver = commands.add_parser(name)
@@ -590,10 +627,10 @@ def main():
             def send(payload):
                 return journal_delivery(payload, broker.destination,
                                         lambda key, checksum: send_report(broker, payload, key, checksum, encode))
-        serve(folder, getattr(args, "port", 8766), lambda path: prepare(path, args.model), save_review, send,
+        serve(folder, getattr(args, "port", 8766), lambda path: prepare(path, args.model, args.extractor), save_review, send,
               watch=watch, history_file=STATE / "activity.jsonl")
     else:
-        return 0 if run(args.pdf, args.model) else 2
+        return 0 if run(args.pdf, args.model, args.extractor) else 2
 
 
 if __name__ == "__main__":
