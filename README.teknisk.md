@@ -63,6 +63,12 @@ innstillingene. Sjekk i oppstartsloggen at det står
 `127.0.0.1:11434`. Kjør `ollama list` for å se at den svarer og finner
 de nedlastede modellene. [Ollamas dokumentasjon om lokal modus](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)
 
+loraEdge sender `keep_alive: 0` i modellforespørslene. Det ber Ollama
+frigjøre modellen fra minnet etter forespørselen. Ollama-tjenesten
+fortsetter å lytte på loopback, og neste forespørsel kan laste modellen
+fra disk igjen. Bruk `ollama ps` for å se hvilke modeller som er lastet
+i minnet.
+
 ### Nettverksgrensen i drift
 
 For planlagt produksjon settes brannmuren opp til å tillate

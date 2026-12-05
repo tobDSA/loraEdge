@@ -253,8 +253,20 @@ før resultatene kan generaliseres. Filstørrelsen er plassen modellen tar på d
 formatet vi bruker. Minnebruk og kjøretid avhenger også av konteksten og
 kjøringen.
 
-Kjør `ollama list` for å se hva den lokale serveren kan kjøre.
-`ollama ps` viser hvilke modeller som er lastet i minnet akkurat nå.
+### Ollama står klar i bakgrunnen
+
+Ollama kan stå i bakgrunnen på Macen, på samme måte som Mosquitto.
+Ollama venter på lokale analyseforespørsler. Mosquitto venter på
+MQTT-meldinger. Når loraEdge ber Ollama analysere en rapport, laster
+Ollama den valgte modellen fra disk hvis den trengs. Etter at svaret er
+klart, ber loraEdge Ollama frigjøre modellen fra minnet. Ollama fortsetter
+å lytte og kan laste modellen på nytt ved neste forespørsel.
+
+- `ollama list` viser modellene som er tilgjengelige på disk.
+- `ollama ps` viser modellene som er lastet i minnet akkurat nå. Hvis
+  kommandoen svarer med bare kolonneoverskriftene, kjører tjenesten
+  fortsatt og ingen modeller er lastet.
+
 [Se fasit, modellvalg og kjørekommandoer i den tekniske README-en](README.teknisk.md#fasit-og-modeller).
 
 ---
