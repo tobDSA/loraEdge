@@ -27,6 +27,12 @@ import lab_reports
 ROOT = Path(__file__).resolve().parent
 SPECS = ROOT / "report_specs"
 STATE = Path(os.environ.get("LORAEDGE_STATE", ".loraedge"))
+DEMO_REPORT_METADATA = {
+    "source": "synthetic_test",
+    "company_name": "Eksempelfirma AS",
+    "responsible_signatory": "Ola Eksempel (underskrift for test)",
+    "free_text": "Foreløpig eksempeltekst for integrasjonstest.",
+}
 MODEL_SCHEMA = json.loads((SPECS / "model.v2.json").read_text())
 PAYLOAD_SCHEMA = json.loads((SPECS / "test-payload.v1.json").read_text())
 PAYLOAD_SCHEMA_V2 = json.loads((SPECS / "test-payload.v2.json").read_text())
@@ -52,6 +58,16 @@ def encode(data):
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def save_outgoing_json(data):
+    folder = ROOT / "json"
+    folder.mkdir(mode=0o700, exist_ok=True)
+    timestamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    with tempfile.NamedTemporaryFile(
+        dir=folder, prefix=f"sendt-{timestamp}-", suffix=".json", delete=False
+    ) as output:
+        output.write(data)
 
 
 def rpc(url, data, headers=None, timeout=300):
@@ -367,6 +383,11 @@ def deliver(payload):
         if token:
             headers["Authorization"] = f"Bearer {token}"
         try:
+            save_outgoing_json(encode(payload))
+        except OSError:
+            print("Kunne ikke skrive rapportkopi til json/. Sending avbrutt.", file=sys.stderr)
+            return "unconfirmed"
+        try:
             ack = rpc(url, payload, headers=headers, timeout=15)
             if ack.get("idempotency_key") == key:
                 return "already_delivered" if ack.get("already_registered") is True else "delivered"
@@ -406,6 +427,7 @@ def prepare_rules(document, model):
                     uncertainty = source["cells"][3] if len(source["cells"]) > 3 else None
                     field["uncertainty"] = inline[0] if inline else uncertainty or None
     if payload:
+        payload["report_metadata"] = DEMO_REPORT_METADATA.copy()
         issues.extend(schema_errors(PAYLOAD_SCHEMA_V4, payload))
     if not payload and not issues:
         issues.append("Uttrekket ga ingen gyldig payload")
@@ -436,6 +458,7 @@ def prepare(path, model, extractor="rules"):
         unavailable = True
         proposed, issue, raw = None, "Ollama svarte ikke i modell-først-sporet.", None
     if proposed:
+        proposed["payload"]["report_metadata"] = DEMO_REPORT_METADATA.copy()
         errors = schema_errors(PAYLOAD_SCHEMA_V4, proposed["payload"])
         if not errors:
             proposed["input_sha256"] = digest(document)
@@ -625,8 +648,12 @@ def main():
             broker = Broker(args.broker, args.mqtt_port)
 
             def send(payload):
-                return journal_delivery(payload, broker.destination,
-                                        lambda key, checksum: send_report(broker, payload, key, checksum, encode))
+                return journal_delivery(
+                    payload, broker.destination,
+                    lambda key, checksum: send_report(
+                        broker, payload, key, checksum, encode, save_copy=save_outgoing_json
+                    ),
+                )
         serve(folder, getattr(args, "port", 8766), lambda path: prepare(path, args.model, args.extractor), save_review, send,
               watch=watch, history_file=STATE / "activity.jsonl")
     else:

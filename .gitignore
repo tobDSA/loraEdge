@@ -24,6 +24,7 @@ build/
 
 # Lokale kjøringsfiler og journaler, også ved annen LORAEDGE_STATE
 .loraedge/
+/json/
 run-*.json
 activity.jsonl
 delivery.sqlite

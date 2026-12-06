@@ -303,7 +303,13 @@ def render(index, files, job, token, queue, history):
         </form>'''
     content = ""
     if job and job.review:
-        content = f'''<h3>Prøver</h3>
+        metadata = payload.get("report_metadata")
+        if metadata:
+            content = f'''<h3>Rapportopplysninger (testdata)</h3>
+        <p>Firma: {escape(metadata["company_name"])}<br>
+        Ansvarlig underskrift: {escape(metadata["responsible_signatory"])}<br>
+        Fritekst: {escape(metadata["free_text"])}</p>'''
+        content += f'''<h3>Prøver</h3>
         {table(("Prøve", "Merking", "Materiale", "Merknad", "Kilde"), sample_rows)}
         <h3>Analyseresultater</h3>
         {table(("Prøve", "Analytt / isotop", "Uttaksdato", "Resultat", "Måleusikkerhet", "Kildetekst", "PDF"), result_rows)}

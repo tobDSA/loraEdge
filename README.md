@@ -80,6 +80,33 @@ leveringskvittering påvirker den andre testen.
 
 ---
 
+## Det faglige utgangspunktet
+
+**loraEdge** undersøker om en lokal språkmodell kan gjøre informasjonsuttrekk
+mer robust på tvers av dokumenter med ulik struktur og språkbruk. En verdi
+får ofte sin betydning fra flere steder i dokumentet. Tallet kan stå i en
+tabellcelle, enheten i kolonneoverskriften og en viktig avgrensning i en
+fotnote. Uttrekk handler derfor om å finne både verdien og opplysningene
+som gjør at den kan tolkes riktig.
+
+Hypotesen er at en språkmodell kan foreslå hvilke opplysninger som hører
+sammen, også når overskrifter, begreper og plassering varierer. For en
+måleverdi innebærer det å koble tallet til hva som er målt, hvilken enhet
+som er brukt, og hvilken prøve eller periode verdien gjelder. Hvert forslag
+knyttes til et sted i dokumentet, slik at det kan kontrolleres mot kilden.
+
+I **loraEdge** sjekker programmet forslagene mot faste krav til blant annet
+kildestøtte, enhet og obligatoriske felt. En fagperson godkjenner resultatet
+før levering. Ved å sammenligne uttrekket med et manuelt kontrollert
+fasitsett kan vi undersøke hvor godt modellen håndterer variasjon, og hvor
+det fortsatt trengs regler eller faglig vurdering.
+
+Analysen kjøres ved datakilden. Ollama kjører språkmodellen på samme maskin
+som leser dokumentet. Originalen og arbeidsdataene blir der, og de godkjente,
+strukturerte dataene sendes videre.
+
+---
+
 ## Fra PDF-rapport til data du kan bruke
 
 En PDF er laget for å leses side for side. Når mange rapporter skal
@@ -131,10 +158,12 @@ skille en målegrense fra en målt verdi når resultatene brukes senere.
 
 På høyre side viser skissen hva som kan skje med dataene etter
 godkjenning. I planlagt drift sendes bare godkjente rapportdata over
-brannmurgrensen til et REST API via HTTPS. Ingest-laget tar imot
-rapportdataene og lagrer dem i PostgreSQL. Derfra kan dbt teste datakvaliteten og klargjøre dataene for
+brannmurgrensen til et REST API via HTTPS. **Receive-laget** tar imot
+JSON og klargjør den for **Ingest-laget**, som registrerer rapportdataene
+i PostgreSQL. Derfra kan dbt teste datakvaliteten og klargjøre dataene for
 videre bruk. Dette er det planlagte mottaket. Dagens pilot bruker et
-lokalt testmottak med SQLite.
+lokalt testmottak med SQLite. Det lagrer rapportene og husker tidligere
+leveringer også etter omstart. [Se hvor mottaket lagrer JSON](README.teknisk.md#lagring-og-duplikater).
 
 Forskjellen ligger i **hvem som finner feltene**. I regelsporet har
 Python allerede funnet prøvenummeret, datoen og cellen med

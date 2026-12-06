@@ -92,8 +92,8 @@ topic-rettigheter for å avgrense hvem som kan sende og motta.
 
 Avsenderen og den lokale modellkjøringen ligger innenfor brannmurgrensen.
 Planlagt produksjonslevering krysser grensen via et REST API over HTTPS.
-Ingest-laget mottar godkjent JSON og registrerer den i PostgreSQL før
-dbt-arbeidet.
+Receive-laget tar imot godkjent JSON og klargjør den for Ingest-laget.
+Ingest-laget registrerer rapportdataene i PostgreSQL før dbt-arbeidet.
 dbt bruker dataene i PostgreSQL til to formål. **KVALITET** dekker
 kontroller av rapportdataene. **TILRETTELEGGING** dekker modellering av
 data for videre bruk. Den lokale piloten kjører `receiver_v2` og SQLite.
@@ -126,19 +126,50 @@ Original-PDF, sidetekst og modellforespørsler behandles lokalt på
 avsenderen. Mottakeren får den godkjente payloaden etter
 [det felles testskjemaet](report_specs/test-payload.v4.json).
 
+`report_metadata` inneholder foreløpig testverdier for firmanavn,
+ansvarlig underskrift og fritekst. `source: synthetic_test` viser hvor
+verdiene kommer fra. Feltene vises i gjennomgangen og følger med i JSON.
+Bruk en rapport som ikke er sendt før, eller en ny `LORAEDGE_STATE` på
+både avsender og mottaker, ved omkjøring av en tidligere levert rapport.
+En eksisterende leveringsnøkkel med endret JSON gir konflikt.
+
 ---
 
 ## Lagring og duplikater
 
 `LORAEDGE_STATE` styrer hvor hver prosess lagrer data. Standardmappa er
-`.loraedge/`. Brukerkommandoene bruker `.loraedge/gjennomgang-v4/`.
+`.loraedge/`. Hurtigstarten bruker `.loraedge/tailscale-v4/` for MQTT
+og oppstarten for lokal HTTP bruker `.loraedge/gjennomgang-v4/`.
 
 | Fil eller mappe | Innhold |
 | --- | --- |
 | `received.sqlite` | Mottakerens SQLite-database. Tabellen `reports` har idempotensnøkkelen som primærnøkkel og lagrer den mottatte, strukturerte JSON-en. |
 | `delivery.sqlite` | Avsenderens leveringsjournal. Den lagrer nøkkel, SHA-256 av JSON-payloaden og leveringsstatus. |
+| `json/` | Testkopier av utgående meldinger. Hvert sendeforsøk får en egen tidsstemplet fil i prosjektrota. MQTT-fila inneholder også leveringsnøkkel og kvitterings-ID. Fila skrives før sending og bekrefter derfor ingen levering. Mappa ignoreres av Git og kan slettes mellom tester. |
 | `run-*.json` | Lokale kjøringsfiler med blant annet originalceller, sidetall, modellresultat og status. |
 | `dropBox/prosessed/` | Original-PDF-er som avsenderen har flyttet etter kvittering. |
+
+### Hvorfor SQLite i testmottaket?
+
+SQLite gir Receive varig lagring i én lokal databasefil uten en egen
+databaseserver. Mottakeren lagrer den godkjente JSON-en sammen med
+leveringsnøkkelen før den kvitterer. Nøkkelen gjør at mottakeren kan
+gjenkjenne en identisk levering også etter omstart. SQLite brukes i
+dagens testmottak. I planlagt HELM-flyt lastes data videre via Ingest
+til PostgreSQL.
+
+Tabellen `reports` ligger inni `received.sqlite` på maskinen der
+mottakeren kjører. Kolonnen `body` inneholder JSON-en. Du kan telle
+lagrede rapporter fra prosjektmappa på MQTT-mottakeren:
+
+```sh
+sqlite3 -readonly .loraedge/tailscale-v4/received.sqlite \
+  'SELECT COUNT(*) AS antall_rapporter FROM reports;'
+```
+
+`sqlite3` er kommandolinjeverktøyet for å lese databasen. Flagget
+`-readonly` åpner fila for lesing. Ved bytte av mottakermaskin ligger
+den tidligere mottakshistorikken på maskinen som tok imot rapportene.
 
 Avsenderen beregner idempotensnøkkelen som SHA-256 av en JSON-liste med
 mottakeradresse, rapporttype og rapportreferanse. For laboratorierapporter

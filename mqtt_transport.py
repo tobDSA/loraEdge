@@ -8,6 +8,7 @@ from queue import Empty, Queue
 import re
 from secrets import token_hex
 import socket
+import sys
 from sqlite3 import Error as DatabaseError
 from threading import Event
 from time import monotonic
@@ -71,7 +72,7 @@ def new_client():
     return client
 
 
-def send_report(broker, payload, key, checksum, encode, timeout=20):
+def send_report(broker, payload, key, checksum, encode, timeout=20, *, save_copy):
     receipt = token_hex(16)
     topic = ACK_PREFIX + receipt
     subscribed = Event()
@@ -112,6 +113,11 @@ def send_report(broker, payload, key, checksum, encode, timeout=20):
             outgoing = encode({"receipt": receipt, "idempotency_key": key, "payload": payload})
             if len(outgoing) > MAX_MESSAGE:
                 return "rejected"
+            try:
+                save_copy(outgoing)
+            except OSError:
+                print("Kunne ikke skrive rapportkopi til json/. Sending avbrutt.", file=sys.stderr)
+                return "unconfirmed"
             info = client.publish(REPORT_TOPIC, outgoing, qos=1, retain=False)
             if info.rc != mqtt.MQTT_ERR_SUCCESS:
                 return "unconfirmed"

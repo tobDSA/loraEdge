@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="title desc">
+  <title id="title">HELM fra datakilde til demonstrasjon</title>
+  <desc id="desc">H2-tidsserier klargjøres i h2Edge, og fagrapporter klargjøres i loraEdge. Planlagt levering går til HELM-mottak. Demoen bruker forhåndslastede data i PostgreSQL for CSV-uttrekk og sammenstilling med dbt.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <path d="M0 0 7 3.5 0 7Z" fill="#205b86"/>
+    </marker>
+    <style>
+      text { font-family: system-ui, sans-serif; fill: #142c44; font-size: 16px; }
+      .title { font-size: 37px; font-weight: 700; }
+      .subtitle { font-size: 20px; fill: #205b86; }
+      .heading { font-size: 21px; font-weight: 700; }
+      .name { font-size: 19px; font-weight: 700; }
+      .note { font-size: 14px; fill: #205b86; }
+      .box { fill: #fff; stroke: #a7bfd4; }
+      .edge { fill: #f0edf9; stroke: #8b7ca9; }
+      .arrow { fill: none; stroke: #205b86; stroke-width: 2; marker-end: url(#arrow); }
+      .planned { stroke-dasharray: 6 5; }
+    </style>
+  </defs>
+  <rect width="1280" height="720" fill="#f4f7fa"/>
+  <text x="37" y="65" class="title">HELM fra datakilde til demonstrasjon</text>
+  <text x="38" y="99" class="subtitle">H2 og Lorakon · lokal klargjøring, mottak og sammenstilling</text>
+
+  <rect x="37" y="134" width="330" height="440" rx="16" fill="#e9f0f5"/>
+  <text x="53" y="167" class="heading">Kilder og lokal edge-behandling</text>
+  <rect x="54" y="190" width="293" height="70" rx="10" class="box"/>
+  <text x="67" y="216" class="name">H2</text>
+  <text x="67" y="240">Tidsserier fra feltmålestasjoner</text>
+  <path class="arrow" d="M201 260 V286"/>
+  <rect x="54" y="286" width="293" height="70" rx="10" class="edge"/>
+  <text x="67" y="312" class="name">h2Edge</text>
+  <text x="67" y="336">Oppdager og klargjør målinger</text>
+
+  <rect x="54" y="389" width="293" height="70" rx="10" class="box"/>
+  <text x="67" y="415" class="name">Fagrapporter</text>
+  <text x="67" y="439">PDF-er som tidligere gikk til Lorakon</text>
+  <path class="arrow" d="M201 459 V485"/>
+  <rect x="54" y="485" width="293" height="70" rx="10" class="edge"/>
+  <text x="67" y="511" class="name">loraEdge</text>
+  <text x="67" y="535">Trekker ut og klargjør data som JSON</text>
+
+  <rect x="480" y="134" width="430" height="547" rx="16" fill="#e9f0f5"/>
+  <text x="496" y="167" class="heading">HELM på separat maskin</text>
+  <rect x="499" y="190" width="393" height="72" rx="10" class="box"/>
+  <text x="512" y="216" class="name">HELM-mottak</text>
+  <text x="512" y="240">Receive tar imot · Ingest registrerer</text>
+  <path class="arrow planned" d="M347 321 H412 V222 H498"/>
+  <path class="arrow planned" d="M347 520 H447 V243 H498"/>
+  <text x="357" y="291" class="note">REST API</text>
+  <text x="357" y="498" class="note">REST API</text>
+
+  <rect x="499" y="286" width="393" height="374" rx="12" fill="#d4e3ee"/>
+  <text x="512" y="314" class="heading">PostgreSQL</text>
+  <path class="arrow planned" d="M695 262 V326"/>
+  <rect x="514" y="327" width="363" height="71" rx="10" class="box"/>
+  <text x="527" y="353" class="name">BASE</text>
+  <text x="527" y="377">H2- og Lorakon-data med kilde-ID</text>
+  <path class="arrow" d="M680 398 V439"/>
+  <text x="693" y="421" class="note">dbt · standardisering og tester</text>
+  <rect x="514" y="440" width="363" height="66" rx="10" class="box"/>
+  <text x="527" y="466" class="name">KVALITET</text>
+  <text x="527" y="490">Standardiserte og kontrollerte datasett</text>
+  <path class="arrow" d="M680 506 V557"/>
+  <text x="693" y="535" class="note">dbt · faglig sammenstilling</text>
+  <rect x="514" y="558" width="363" height="76" rx="10" class="box"/>
+  <text x="527" y="584" class="name">TILRETTELAGT</text>
+  <text x="527" y="608">Labfunn koblet til relevante tidsserier</text>
+
+  <text x="970" y="167" class="heading">Tidlig demonstrasjon</text>
+  <text x="970" y="195" class="note">Data lastet inn i PostgreSQL på forhånd</text>
+  <path class="arrow" d="M877 365 H970"/>
+  <rect x="970" y="327" width="275" height="78" rx="10" class="box"/>
+  <text x="983" y="353" class="name">1 · CSV-uttrekk</text>
+  <text x="983" y="377">H2- og Lorakon-data med kilde-ID</text>
+  <path class="arrow" d="M877 578 H970"/>
+  <rect x="970" y="505" width="275" height="103" rx="10" class="box"/>
+  <text x="983" y="532" class="name">2 · Koble kildene</text>
+  <text x="983" y="555">Labfunn og relevante stasjoner</text>
+  <text x="983" y="575">Målinger rundt prøvetakingen</text>
+  <text x="983" y="595">Referansenivå og mulige avvik</text>
+  <path class="arrow planned" d="M892 644 H970"/>
+  <rect x="970" y="626" width="275" height="68" rx="10" class="box"/>
+  <text x="983" y="652" class="name">Neo4j</text>
+  <text x="983" y="676">Mulig senere utprøving</text>
+
+  <path class="arrow planned" d="M54 642 H99"/>
+  <text x="111" y="647" class="note">Planlagt dataflyt eller senere utprøving</text>
+</svg>
